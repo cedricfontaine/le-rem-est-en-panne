@@ -60,6 +60,15 @@ jobs:
             --image ${{ env.ARTIFACT_REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.IMAGE_NAME }}:${{ github.sha }} \
             --region ${{ env.REGION }} \
             --platform managed \
+            --service-account rem-app@${{ env.PROJECT_ID }}.iam.gserviceaccount.com \
+            --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest" \
+            --set-env-vars="NEXT_PUBLIC_BASE_URL=https://www.le-rem-est-en-panne.ca" \
+            --memory 512Mi \
+            --cpu 1 \
+            --min-instances 0 \
+            --max-instances 10 \
+            --concurrency 80 \
+            --allow-unauthenticated \
             --quiet
 
       - name: Show deployment URL
