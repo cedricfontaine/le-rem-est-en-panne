@@ -1,0 +1,66 @@
+{
+  "meta": {
+    "title": "Is the REM down?",
+    "description": "Check in real-time if the REM (Réseau express métropolitain) in Montreal is down or under maintenance."
+  },
+  "status": {
+    "yes": "YES",
+    "no": "NO",
+    "maintenance": "MAINTENANCE",
+    "disrupted": "DISRUPTED",
+    "down": "The REM is down",
+    "ok": "The REM is running normally",
+    "maintenanceActive": "The REM is under planned maintenance",
+    "disruption": "REM service is disrupted",
+    "lastUpdate": "Last update"
+  },
+  "sections": {
+    "title": "Affected sections",
+    "none": "No sections affected",
+    "station": "Station",
+    "between": "between {from} and {to}"
+  },
+  "maintenance": {
+    "title": "Maintenance",
+    "planned": "Planned maintenance",
+    "ongoing": "Ongoing maintenance",
+    "upcoming": "Upcoming maintenance",
+    "from": "From",
+    "to": "to",
+    "sections": "Affected sections",
+    "none": "No planned maintenance"
+  },
+  "report": {
+    "button": "Report a problem",
+    "thanks": "Thank you for your report!",
+    "error": "Error submitting report",
+    "alreadyReported": "You have already reported a problem recently",
+    "selectType": "Problem type",
+    "types": {
+      "panne": "Complete outage",
+      "retard": "Major delay",
+      "autre": "Other issue"
+    }
+  },
+  "community": {
+    "title": "Community reports",
+    "count": "{count, plural, =0 {No reports} one {# person reported a problem} other {# people reported a problem}} in the last hour",
+    "recentReports": "Recent reports"
+  },
+  "history": {
+    "title": "Last 7 days history",
+    "noIncidents": "No incidents this week",
+    "incident": "Incident",
+    "resolved": "Resolved",
+    "ongoing": "Ongoing",
+    "duration": "Duration"
+  },
+  "language": {
+    "switch": "Français",
+    "current": "EN"
+  },
+  "footer": {
+    "disclaimer": "This site is not affiliated with REM or CDPQ Infra.",
+    "data": "Data based on official REM SMS alerts."
+  }
+}

@@ -1,0 +1,250 @@
+{
+  "stations": [
+    {
+      "id": "brossard",
+      "name": { "fr": "Brossard", "en": "Brossard" },
+      "branch": "sud",
+      "order": 1
+    },
+    {
+      "id": "du-quartier",
+      "name": { "fr": "Du Quartier", "en": "Du Quartier" },
+      "branch": "sud",
+      "order": 2
+    },
+    {
+      "id": "panama",
+      "name": { "fr": "Panama", "en": "Panama" },
+      "branch": "sud",
+      "order": 3
+    },
+    {
+      "id": "ile-des-soeurs",
+      "name": { "fr": "Île-des-Sœurs", "en": "Nuns' Island" },
+      "branch": "sud",
+      "order": 4
+    },
+    {
+      "id": "gare-centrale",
+      "name": { "fr": "Gare Centrale", "en": "Central Station" },
+      "branch": "tronc",
+      "order": 5
+    },
+    {
+      "id": "mcgill",
+      "name": { "fr": "McGill", "en": "McGill" },
+      "branch": "tronc",
+      "order": 6
+    },
+    {
+      "id": "edouard-montpetit",
+      "name": { "fr": "Édouard-Montpetit", "en": "Édouard-Montpetit" },
+      "branch": "tronc",
+      "order": 7
+    },
+    {
+      "id": "canora",
+      "name": { "fr": "Canora", "en": "Canora" },
+      "branch": "tronc",
+      "order": 8
+    },
+    {
+      "id": "mont-royal",
+      "name": { "fr": "Ville-de-Mont-Royal", "en": "Ville-de-Mont-Royal" },
+      "branch": "tronc",
+      "order": 9
+    },
+    {
+      "id": "cote-de-liesse",
+      "name": { "fr": "Côte-de-Liesse", "en": "Côte-de-Liesse" },
+      "branch": "ouest",
+      "order": 10
+    },
+    {
+      "id": "montpellier",
+      "name": { "fr": "Montpellier", "en": "Montpellier" },
+      "branch": "ouest",
+      "order": 11
+    },
+    {
+      "id": "du-ruisseau",
+      "name": { "fr": "Du Ruisseau", "en": "Du Ruisseau" },
+      "branch": "ouest",
+      "order": 12
+    },
+    {
+      "id": "bois-franc",
+      "name": { "fr": "Bois-Franc", "en": "Bois-Franc" },
+      "branch": "deux-montagnes",
+      "order": 13
+    },
+    {
+      "id": "sunnybrooke",
+      "name": { "fr": "Sunnybrooke", "en": "Sunnybrooke" },
+      "branch": "deux-montagnes",
+      "order": 14
+    },
+    {
+      "id": "roxboro-pierrefonds",
+      "name": { "fr": "Pierrefonds-Roxboro", "en": "Pierrefonds-Roxboro" },
+      "branch": "deux-montagnes",
+      "order": 15
+    },
+    {
+      "id": "ile-bigras",
+      "name": { "fr": "Île-Bigras", "en": "Île-Bigras" },
+      "branch": "deux-montagnes",
+      "order": 16
+    },
+    {
+      "id": "sainte-dorothee",
+      "name": { "fr": "Sainte-Dorothée", "en": "Sainte-Dorothée" },
+      "branch": "deux-montagnes",
+      "order": 17
+    },
+    {
+      "id": "grand-moulin",
+      "name": { "fr": "Grand-Moulin", "en": "Grand-Moulin" },
+      "branch": "deux-montagnes",
+      "order": 18
+    },
+    {
+      "id": "deux-montagnes",
+      "name": { "fr": "Deux-Montagnes", "en": "Deux-Montagnes" },
+      "branch": "deux-montagnes",
+      "order": 19
+    }
+  ],
+  "sections": [
+    {
+      "id": "brossard_du-quartier",
+      "fromStation": "brossard",
+      "toStation": "du-quartier",
+      "branch": "sud"
+    },
+    {
+      "id": "du-quartier_panama",
+      "fromStation": "du-quartier",
+      "toStation": "panama",
+      "branch": "sud"
+    },
+    {
+      "id": "panama_ile-des-soeurs",
+      "fromStation": "panama",
+      "toStation": "ile-des-soeurs",
+      "branch": "sud"
+    },
+    {
+      "id": "ile-des-soeurs_gare-centrale",
+      "fromStation": "ile-des-soeurs",
+      "toStation": "gare-centrale",
+      "branch": "sud"
+    },
+    {
+      "id": "gare-centrale_mcgill",
+      "fromStation": "gare-centrale",
+      "toStation": "mcgill",
+      "branch": "tronc"
+    },
+    {
+      "id": "mcgill_edouard-montpetit",
+      "fromStation": "mcgill",
+      "toStation": "edouard-montpetit",
+      "branch": "tronc"
+    },
+    {
+      "id": "edouard-montpetit_canora",
+      "fromStation": "edouard-montpetit",
+      "toStation": "canora",
+      "branch": "tronc"
+    },
+    {
+      "id": "canora_mont-royal",
+      "fromStation": "canora",
+      "toStation": "mont-royal",
+      "branch": "tronc"
+    },
+    {
+      "id": "mont-royal_cote-de-liesse",
+      "fromStation": "mont-royal",
+      "toStation": "cote-de-liesse",
+      "branch": "ouest"
+    },
+    {
+      "id": "cote-de-liesse_montpellier",
+      "fromStation": "cote-de-liesse",
+      "toStation": "montpellier",
+      "branch": "ouest"
+    },
+    {
+      "id": "montpellier_du-ruisseau",
+      "fromStation": "montpellier",
+      "toStation": "du-ruisseau",
+      "branch": "ouest"
+    },
+    {
+      "id": "mont-royal_bois-franc",
+      "fromStation": "mont-royal",
+      "toStation": "bois-franc",
+      "branch": "deux-montagnes"
+    },
+    {
+      "id": "bois-franc_sunnybrooke",
+      "fromStation": "bois-franc",
+      "toStation": "sunnybrooke",
+      "branch": "deux-montagnes"
+    },
+    {
+      "id": "sunnybrooke_roxboro-pierrefonds",
+      "fromStation": "sunnybrooke",
+      "toStation": "roxboro-pierrefonds",
+      "branch": "deux-montagnes"
+    },
+    {
+      "id": "roxboro-pierrefonds_ile-bigras",
+      "fromStation": "roxboro-pierrefonds",
+      "toStation": "ile-bigras",
+      "branch": "deux-montagnes"
+    },
+    {
+      "id": "ile-bigras_sainte-dorothee",
+      "fromStation": "ile-bigras",
+      "toStation": "sainte-dorothee",
+      "branch": "deux-montagnes"
+    },
+    {
+      "id": "sainte-dorothee_grand-moulin",
+      "fromStation": "sainte-dorothee",
+      "toStation": "grand-moulin",
+      "branch": "deux-montagnes"
+    },
+    {
+      "id": "grand-moulin_deux-montagnes",
+      "fromStation": "grand-moulin",
+      "toStation": "deux-montagnes",
+      "branch": "deux-montagnes"
+    }
+  ],
+  "branches": [
+    {
+      "id": "sud",
+      "name": { "fr": "Ligne Rive-Sud", "en": "South Shore Line" },
+      "color": "#00A651"
+    },
+    {
+      "id": "tronc",
+      "name": { "fr": "Tronc commun", "en": "Common Trunk" },
+      "color": "#00A651"
+    },
+    {
+      "id": "ouest",
+      "name": { "fr": "Antenne Aéroport", "en": "Airport Spur" },
+      "color": "#00A651"
+    },
+    {
+      "id": "deux-montagnes",
+      "name": { "fr": "Antenne Deux-Montagnes", "en": "Deux-Montagnes Spur" },
+      "color": "#00A651"
+    }
+  ]
+}

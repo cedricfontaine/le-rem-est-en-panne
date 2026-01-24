@@ -1,0 +1,560 @@
+# Guide de déploiement - le-rem-est-en-panne.ca
+
+Ce guide détaille toutes les étapes pour déployer le site sur Google Cloud Platform.
+
+## Table des matières
+
+1. [Prérequis](#prérequis)
+2. [Configuration GCP](#configuration-gcp)
+3. [Configuration Firebase/Firestore](#configuration-firebasefirestore)
+4. [Déploiement sur Cloud Run](#déploiement-sur-cloud-run)
+5. [Configuration du domaine](#configuration-du-domaine)
+6. [Configuration Twilio](#configuration-twilio)
+7. [Saisie des maintenances](#saisie-des-maintenances)
+8. [Coûts estimés](#coûts-estimés)
+9. [Troubleshooting](#troubleshooting)
+
+---
+
+## Prérequis
+
+### Outils à installer
+
+1. **Node.js 20+**
+   ```bash
+   # Avec nvm (recommandé)
+   nvm install 20
+   nvm use 20
+   ```
+
+2. **Google Cloud CLI**
+   ```bash
+   # macOS avec Homebrew
+   brew install --cask google-cloud-sdk
+   
+   # Initialiser gcloud
+   gcloud init
+   ```
+
+3. **Firebase CLI**
+   ```bash
+   npm install -g firebase-tools
+   firebase login
+   ```
+
+### Comptes requis
+
+- Compte Google Cloud Platform avec facturation activée
+- Compte Twilio (pour recevoir les SMS)
+
+---
+
+## Configuration GCP
+
+### 1. Créer un nouveau projet
+
+```bash
+# Créer le projet
+gcloud projects create rem-status-prod --name="REM Status"
+
+# Définir comme projet par défaut
+gcloud config set project rem-status-prod
+```
+
+> ⚠️ **IMPORTANT**: Activer la facturation via https://console.cloud.google.com/billing AVANT de continuer.
+
+### 2. Activer les APIs nécessaires
+
+```bash
+gcloud services enable \
+  cloudbuild.googleapis.com \
+  run.googleapis.com \
+  firestore.googleapis.com \
+  secretmanager.googleapis.com \
+  artifactregistry.googleapis.com
+```
+
+### 3. Créer un compte de service
+
+```bash
+# Créer le compte de service
+gcloud iam service-accounts create rem-app \
+  --display-name="REM Application Service Account"
+
+# Donner les permissions Firestore
+gcloud projects add-iam-policy-binding rem-status-prod \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="roles/datastore.user"
+
+# Générer la clé JSON
+gcloud iam service-accounts keys create ./service-account-key.json \
+  --iam-account=rem-app@rem-status-prod.iam.gserviceaccount.com
+```
+
+> ⚠️ **IMPORTANT**: Ne jamais commiter `service-account-key.json` dans Git!
+
+---
+
+## Configuration Firebase/Firestore
+
+### 1. Ajouter Firebase au projet GCP (via console web)
+
+> ℹ️ La méthode la plus fiable est via la console web plutôt que le CLI.
+
+1. Aller sur https://console.firebase.google.com/
+2. Cliquer sur **"Ajouter un projet"** ou **"Commencer"**
+3. Sélectionner le projet GCP existant **rem-status-prod**
+4. Suivre les étapes (désactiver Google Analytics si non nécessaire)
+
+### 2. Créer la base Firestore
+
+1. Dans la console Firebase, cliquer sur **Firestore Database** dans le menu
+2. Cliquer sur **Créer une base de données**
+3. Choisir **Mode Production**
+4. Sélectionner la région **northamerica-northeast1 (Montréal)**
+5. Cliquer sur **Créer**
+
+### 3. Initialiser Firebase dans le projet
+
+```bash
+cd /chemin/vers/rempanne
+
+# Associer le projet
+firebase use rem-status-prod
+
+# Initialiser Firestore
+firebase init firestore
+```
+
+Quand demandé:
+- **Firestore Rules file**: `firestore.rules`
+- **Firestore indexes file**: `firestore.indexes.json`
+- Si demandé d'écraser les fichiers existants: **Non**
+
+### 4. Déployer les règles et index
+
+```bash
+firebase deploy --only firestore
+```
+
+### 5. Initialiser le document de statut
+
+Dans la console Firebase (https://console.firebase.google.com):
+
+1. Aller dans **Firestore Database**
+2. Cliquer sur **+ Commencer une collection**
+3. **ID de la collection**: `status`
+4. Cliquer **Suivant**
+5. **ID du document**: `current`
+6. Ajouter les champs suivants:
+
+| Champ | Type | Valeur |
+|-------|------|--------|
+| `globalStatus` | string | `ok` |
+| `hasActiveIncident` | boolean | `false` |
+| `hasActiveMaintenance` | boolean | `false` |
+| `activeIncidentsCount` | number | `0` |
+| `activeMaintenancesCount` | number | `0` |
+| `activeUserReports` | number | `0` |
+| `affectedSections` | array | *(laisser vide)* |
+| `lastUpdate` | timestamp | *(sélectionner date actuelle)* |
+
+7. Cliquer **Enregistrer**
+
+---
+
+## Déploiement sur Cloud Run
+
+### Architecture
+
+- **Artifact Registry**: `northamerica-northeast1` (stockage des images Docker)
+- **Cloud Run**: `us-central1` (pour supporter le domain mapping)
+- **Firestore**: `northamerica-northeast1` (Montréal)
+
+> ℹ️ Le domain mapping n'est pas disponible dans toutes les régions Cloud Run. On utilise `us-central1` pour le service, mais Firestore reste à Montréal.
+
+### 1. Créer le repository Artifact Registry
+
+```bash
+gcloud artifacts repositories create rem-images \
+  --repository-format=docker \
+  --location=northamerica-northeast1
+```
+
+### 2. Configurer les secrets
+
+```bash
+# Créer le secret pour le service account Firebase
+gcloud secrets create firebase-service-account \
+  --data-file=./service-account-key.json
+
+# Créer le secret pour Twilio Auth Token
+# Remplacer VOTRE_TWILIO_AUTH_TOKEN par votre vrai token
+echo -n "VOTRE_TWILIO_AUTH_TOKEN" | gcloud secrets create twilio-auth-token --data-file=-
+
+# Donner accès aux secrets au compte de service Cloud Run
+gcloud secrets add-iam-policy-binding firebase-service-account \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+
+gcloud secrets add-iam-policy-binding twilio-auth-token \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+```
+
+> ⚠️ **IMPORTANT**: Ne jamais commiter votre Auth Token Twilio dans le code!
+
+### 3. Builder l'image
+
+```bash
+# Se positionner dans le dossier du projet
+cd /chemin/vers/rempanne
+
+# Builder l'image (peut prendre 2-5 minutes)
+gcloud builds submit --tag northamerica-northeast1-docker.pkg.dev/rem-status-prod/rem-images/rem-app:latest
+```
+
+### 4. Déployer sur Cloud Run (us-central1)
+
+```bash
+gcloud run deploy rem-app \
+  --image northamerica-northeast1-docker.pkg.dev/rem-status-prod/rem-images/rem-app:latest \
+  --platform managed \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --service-account rem-app@rem-status-prod.iam.gserviceaccount.com \
+  --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest" \
+  --set-env-vars="NEXT_PUBLIC_BASE_URL=https://www.le-rem-est-en-panne.ca" \
+  --memory 512Mi \
+  --cpu 1 \
+  --min-instances 0 \
+  --max-instances 10 \
+  --concurrency 80
+```
+
+### 5. Obtenir l'URL du service
+
+```bash
+gcloud run services describe rem-app --region us-central1 --format="value(status.url)"
+```
+
+Vous obtiendrez une URL comme: `https://rem-app-786073240881.us-central1.run.app`
+
+---
+
+## Configuration du domaine
+
+### Option 1: Avec un registrar supportant CNAME (OVH, Namecheap, etc.)
+
+#### 1. Créer le domain mapping dans Cloud Run
+
+```bash
+# Mapper le domaine www
+gcloud beta run domain-mappings create \
+  --service rem-app \
+  --domain www.le-rem-est-en-panne.ca \
+  --region us-central1
+```
+
+Cette commande affichera les enregistrements DNS à configurer:
+```
+NAME  RECORD TYPE  CONTENTS
+www   CNAME        ghs.googlehosted.com.
+```
+
+#### 2. Configurer le DNS chez votre registrar (exemple OVH)
+
+Dans la zone DNS de votre domaine:
+
+1. **Pour www.le-rem-est-en-panne.ca** (CNAME):
+   ```
+   Type: CNAME
+   Sous-domaine: www
+   Cible: ghs.googlehosted.com.
+   ```
+
+2. **Pour le domaine racine le-rem-est-en-panne.ca** (redirection):
+   - Aller dans **Domaines > Redirection**
+   - Source: `le-rem-est-en-panne.ca`
+   - Cible: `https://www.le-rem-est-en-panne.ca`
+   - Type: Redirection permanente (301)
+
+#### 3. Vérifier le statut du certificat SSL
+
+```bash
+gcloud beta run domain-mappings describe \
+  --domain www.le-rem-est-en-panne.ca \
+  --region us-central1
+```
+
+Le certificat SSL sera provisionné automatiquement une fois le DNS propagé (5 minutes à quelques heures).
+
+### Option 2: Mapper aussi le domaine racine (sans www)
+
+```bash
+gcloud beta run domain-mappings create \
+  --service rem-app \
+  --domain le-rem-est-en-panne.ca \
+  --region us-central1
+```
+
+Cette commande donnera les enregistrements A/AAAA à ajouter:
+```
+NAME  RECORD TYPE  CONTENTS
+      A            xxx.xxx.xxx.xxx
+      AAAA         xxxx:xxxx:xxxx::xxxx
+```
+
+Dans OVH, ajoutez ces enregistrements pour le sous-domaine vide (@).
+
+---
+
+## Configuration Twilio
+
+### 1. Créer un compte Twilio
+
+1. Aller sur https://www.twilio.com/
+2. Créer un compte
+3. Acheter un numéro de téléphone canadien
+
+### 2. Configurer le webhook
+
+1. Aller dans **Phone Numbers** → **Manage** → **Active Numbers**
+2. Cliquer sur votre numéro
+3. Dans la section **Messaging**:
+   - **A MESSAGE COMES IN**: Webhook
+   - **URL**: `https://www.le-rem-est-en-panne.ca/api/webhook`
+   - **HTTP Method**: POST
+
+### 3. Obtenir le Auth Token
+
+1. Aller sur le Dashboard Twilio
+2. Copier le **Auth Token**
+3. Mettre à jour le secret GCP si nécessaire:
+
+```bash
+echo -n "VOTRE_NOUVEAU_AUTH_TOKEN" | gcloud secrets versions add twilio-auth-token --data-file=-
+```
+
+### 4. S'inscrire aux alertes REM
+
+Inscrire votre numéro Twilio aux alertes SMS du REM:
+- Aller sur https://rem.info/fr/alertes
+- Choisir les lignes à surveiller
+- Entrer votre numéro Twilio
+
+---
+
+## Saisie des maintenances
+
+Pour la V1, les maintenances sont saisies manuellement dans Firestore.
+
+### Ajouter une maintenance
+
+1. Aller sur https://console.firebase.google.com/
+2. Sélectionner le projet **rem-status-prod**
+3. Aller dans **Firestore Database**
+4. Cliquer sur **+ Commencer une collection** (ou sélectionner `maintenances` si elle existe)
+5. **ID de collection**: `maintenances`
+6. Cliquer **Suivant**
+7. Utiliser un **ID auto-généré** et remplir les champs:
+
+| Champ | Type | Valeur exemple |
+|-------|------|----------------|
+| `title` | map | `{fr: "Travaux ligne Rive-Sud", en: "South Shore line work"}` |
+| `description` | map | `{fr: "Service interrompu...", en: "Service interrupted..."}` |
+| `affectedSections` | array | `["brossard_du-quartier", "du-quartier_panama"]` |
+| `affectedStations` | array | `["brossard", "du-quartier", "panama"]` |
+| `startDate` | timestamp | *(date de début)* |
+| `endDate` | timestamp | *(date de fin)* |
+| `isActive` | boolean | `false` |
+| `createdAt` | timestamp | *(maintenant)* |
+
+### IDs des sections disponibles
+
+Référez-vous au fichier `data/rem-stations.json` pour la liste complète.
+
+**Exemples courants**:
+- `brossard_du-quartier` - Brossard à Du Quartier
+- `gare-centrale_mcgill` - Gare Centrale à McGill
+- `acadie_cote-de-liesse` - Acadie à Côte-de-Liesse (début branche Aéroport)
+- `acadie_a40` - Acadie à A-40 (début branche Deux-Montagnes)
+
+---
+
+## Coûts estimés
+
+| Service | Coût mensuel estimé |
+|---------|---------------------|
+| Cloud Run | ~2-5$ (faible trafic) |
+| Firestore | ~0$ (free tier: 1GB, 50K lectures/jour) |
+| Secrets Manager | ~0.10$ |
+| Artifact Registry | ~0.10$ |
+| **Total** | **~3-6$/mois** |
+
+> Les coûts augmenteront avec le trafic. Cloud Run facture à l'utilisation.
+
+---
+
+## Troubleshooting
+
+### Erreur de build: "npm ci requires package-lock.json"
+
+Le Dockerfile utilise `npm install` au lieu de `npm ci`. Si vous voyez cette erreur, vérifiez que vous utilisez la dernière version du Dockerfile.
+
+### Erreur de build: "next.config.ts not supported"
+
+Next.js 14.x ne supporte pas `next.config.ts`. Utilisez `next.config.mjs` à la place.
+
+### Erreur de build: "Set can only be iterated with es2015"
+
+Vérifiez que `tsconfig.json` contient `"target": "es2017"`.
+
+### Erreur de build: "Can't resolve '../../../data/rem-stations.json'"
+
+Le chemin d'import dans `src/lib/stations.ts` doit être `../../data/rem-stations.json` (2 niveaux, pas 3).
+
+### Erreur: "Domain mappings not allowed in northamerica-northeast1"
+
+Le domain mapping n'est pas disponible dans toutes les régions. Utilisez `us-central1` pour Cloud Run:
+
+```bash
+gcloud run deploy rem-app \
+  --image northamerica-northeast1-docker.pkg.dev/rem-status-prod/rem-images/rem-app:latest \
+  --region us-central1 \
+  --allow-unauthenticated
+```
+
+### 404 avec domaine custom via CNAME direct
+
+Cloud Run ne reconnaît pas les requêtes venant de domaines custom via CNAME simple. Utilisez obligatoirement le domain mapping:
+
+```bash
+gcloud beta run domain-mappings create \
+  --service rem-app \
+  --domain www.le-rem-est-en-panne.ca \
+  --region us-central1
+```
+
+Puis configurez le CNAME vers `ghs.googlehosted.com.`
+
+### Page blanche sur l'URL racine (/)
+
+Vérifiez que:
+1. Le fichier `src/app/page.tsx` existe et redirige vers `/fr`
+2. Le fichier `middleware.ts` est correctement configuré avec `localePrefix: "always"`
+3. Le fichier `src/i18n/routing.ts` contient `localePrefix: "always"`
+
+### Erreur Firebase CLI: "Permission denied"
+
+Si `firebase init` échoue avec une erreur de permission:
+1. Ajoutez-vous le rôle Firebase Admin:
+   ```bash
+   gcloud projects add-iam-policy-binding rem-status-prod \
+     --member="user:VOTRE_EMAIL" \
+     --role="roles/firebase.admin"
+   ```
+2. Ou utilisez la console web Firebase (recommandé)
+
+### Le site affiche une erreur 500
+
+1. Vérifier les logs Cloud Run:
+   ```bash
+   gcloud run services logs read rem-app --region us-central1
+   ```
+
+2. Vérifier que les secrets sont correctement configurés:
+   ```bash
+   gcloud run services describe rem-app --region us-central1 --format="yaml(spec.template.spec.containers[0].env)"
+   ```
+
+### Erreur Firestore: "Query requires an index"
+
+Déployez les index Firestore:
+```bash
+firebase deploy --only firestore:indexes
+```
+
+### Le webhook Twilio ne fonctionne pas
+
+1. Vérifier les logs pour les erreurs de signature:
+   ```bash
+   gcloud run services logs read rem-app --region us-central1 --filter="webhook"
+   ```
+
+2. Vérifier que l'URL du webhook est correcte dans Twilio
+
+3. S'assurer que `NEXT_PUBLIC_BASE_URL` correspond exactement au domaine
+
+### Firestore retourne des erreurs de permission
+
+1. Vérifier que le compte de service a le rôle `roles/datastore.user`
+2. Vérifier que les règles Firestore sont déployées
+
+### Le site est lent au premier chargement
+
+C'est normal avec `min-instances: 0` (cold start). Pour améliorer:
+```bash
+gcloud run services update rem-app \
+  --region us-central1 \
+  --min-instances 1
+```
+> Note: Cela augmentera les coûts (~15$/mois)
+
+---
+
+## Mises à jour
+
+Pour déployer une nouvelle version:
+
+```bash
+# Rebuilder l'image
+gcloud builds submit --tag northamerica-northeast1-docker.pkg.dev/rem-status-prod/rem-images/rem-app:latest
+
+# Redéployer sur Cloud Run
+gcloud run deploy rem-app \
+  --image northamerica-northeast1-docker.pkg.dev/rem-status-prod/rem-images/rem-app:latest \
+  --region us-central1
+```
+
+---
+
+## Nettoyage
+
+### Supprimer un ancien déploiement dans une autre région
+
+Si vous avez déployé dans `northamerica-northeast1` avant de passer à `us-central1`:
+
+```bash
+gcloud run services delete rem-app --region northamerica-northeast1 --quiet
+```
+
+---
+
+## Développement local
+
+```bash
+# Installer les dépendances
+npm install
+
+# Créer un fichier .env.local
+cat > .env.local << EOF
+FIREBASE_SERVICE_ACCOUNT='{"type":"service_account",...}'
+TWILIO_AUTH_TOKEN=your_token
+NEXT_PUBLIC_BASE_URL=http://localhost:3000
+EOF
+
+# Lancer en développement
+npm run dev
+```
+
+Le site sera disponible sur http://localhost:3000/fr
+
+---
+
+## Support
+
+Pour toute question ou problème:
+1. Vérifier les logs Cloud Run
+2. Consulter la documentation GCP
+3. Ouvrir une issue sur le repository

@@ -1,0 +1,215 @@
+import { NextRequest, NextResponse } from "next/server";
+import { validateRequest } from "twilio";
+import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
+import { parseSMS } from "@/lib/sms-parser";
+import { FieldValue } from "firebase-admin/firestore";
+import type { GlobalStatus } from "@/lib/types";
+
+export async function POST(request: NextRequest) {
+  try {
+    // Get the raw body for signature validation
+    const formData = await request.formData();
+    const body = Object.fromEntries(formData.entries());
+
+    // Validate Twilio signature
+    const twilioSignature = request.headers.get("x-twilio-signature");
+    const authToken = process.env.TWILIO_AUTH_TOKEN;
+    const webhookUrl =
+      process.env.NEXT_PUBLIC_BASE_URL + "/api/webhook" ||
+      request.url;
+
+    if (!authToken) {
+      console.error("TWILIO_AUTH_TOKEN not configured");
+      return NextResponse.json(
+        { error: "Server configuration error" },
+        { status: 500 }
+      );
+    }
+
+    if (!twilioSignature) {
+      console.error("Missing Twilio signature");
+      return NextResponse.json(
+        { error: "Missing signature" },
+        { status: 401 }
+      );
+    }
+
+    // Convert body to params object for validation
+    const params: Record<string, string> = {};
+    for (const [key, value] of Object.entries(body)) {
+      params[key] = String(value);
+    }
+
+    const isValid = validateRequest(
+      authToken,
+      twilioSignature,
+      webhookUrl,
+      params
+    );
+
+    if (!isValid) {
+      console.error("Invalid Twilio signature");
+      return NextResponse.json(
+        { error: "Invalid signature" },
+        { status: 401 }
+      );
+    }
+
+    // Extract SMS content
+    const smsBody = params.Body;
+    const from = params.From;
+
+    if (!smsBody) {
+      return NextResponse.json(
+        { error: "No message body" },
+        { status: 400 }
+      );
+    }
+
+    console.log(`Received SMS from ${from}: ${smsBody}`);
+
+    // Parse the SMS
+    const parsed = parseSMS(smsBody);
+    const db = getDb();
+
+    if (parsed.type === "reprise") {
+      // Mark active incidents as resolved
+      const activeIncidents = await db
+        .collection(COLLECTIONS.INCIDENTS)
+        .where("isActive", "==", true)
+        .get();
+
+      const batch = db.batch();
+      const now = new Date();
+
+      activeIncidents.docs.forEach((doc) => {
+        batch.update(doc.ref, {
+          isActive: false,
+          resolvedAt: now,
+        });
+      });
+
+      // Also create a record of the resolution message
+      const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+      batch.set(incidentRef, {
+        rawMessage: smsBody,
+        type: "reprise",
+        affectedSections: parsed.affectedSections,
+        affectedStations: parsed.affectedStations,
+        description: parsed.description,
+        timestamp: now,
+        resolvedAt: now,
+        isActive: false,
+        source: "twilio",
+      });
+
+      await batch.commit();
+
+      // Update global status
+      await updateGlobalStatus(db);
+    } else {
+      // Create new incident
+      const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+      await incidentRef.set({
+        rawMessage: smsBody,
+        type: parsed.type,
+        affectedSections: parsed.affectedSections,
+        affectedStations: parsed.affectedStations,
+        description: parsed.description,
+        timestamp: new Date(),
+        resolvedAt: null,
+        isActive: true,
+        source: "twilio",
+      });
+
+      // Update global status
+      await updateGlobalStatus(db);
+    }
+
+    // Return TwiML response (empty, no reply needed)
+    return new NextResponse(
+      '<?xml version="1.0" encoding="UTF-8"?><Response></Response>',
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/xml",
+        },
+      }
+    );
+  } catch (error) {
+    console.error("Webhook error:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
+
+async function updateGlobalStatus(
+  db: FirebaseFirestore.Firestore
+): Promise<void> {
+  // Get active incidents
+  const activeIncidents = await db
+    .collection(COLLECTIONS.INCIDENTS)
+    .where("isActive", "==", true)
+    .get();
+
+  // Get active maintenances
+  const now = new Date();
+  const activeMaintenances = await db
+    .collection(COLLECTIONS.MAINTENANCES)
+    .where("startDate", "<=", now)
+    .where("endDate", ">=", now)
+    .get();
+
+  // Get active user reports (last hour)
+  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+  const activeReports = await db
+    .collection(COLLECTIONS.USER_REPORTS)
+    .where("timestamp", ">=", oneHourAgo)
+    .get();
+
+  // Determine global status
+  let globalStatus: GlobalStatus = "ok";
+  const affectedSections: string[] = [];
+
+  // Collect affected sections from incidents
+  activeIncidents.docs.forEach((doc) => {
+    const data = doc.data();
+    if (data.type === "panne") {
+      globalStatus = "panne";
+    } else if (data.type === "perturbation" && globalStatus !== "panne") {
+      globalStatus = "perturbation";
+    }
+    if (data.affectedSections) {
+      affectedSections.push(...data.affectedSections);
+    }
+  });
+
+  // Check maintenances if no incidents
+  if (globalStatus === "ok" && !activeMaintenances.empty) {
+    globalStatus = "maintenance";
+    activeMaintenances.docs.forEach((doc) => {
+      const data = doc.data();
+      if (data.affectedSections) {
+        affectedSections.push(...data.affectedSections);
+      }
+    });
+  }
+
+  // Update status document
+  const statusRef = db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID);
+  await statusRef.set(
+    {
+      globalStatus,
+      hasActiveIncident: !activeIncidents.empty,
+      hasActiveMaintenance: !activeMaintenances.empty,
+      activeIncidentsCount: activeIncidents.size,
+      activeMaintenancesCount: activeMaintenances.size,
+      activeUserReports: activeReports.size,
+      affectedSections: [...new Set(affectedSections)],
+      lastUpdate: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+}

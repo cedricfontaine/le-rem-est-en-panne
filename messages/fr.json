@@ -1,0 +1,66 @@
+{
+  "meta": {
+    "title": "Le REM est-il en panne?",
+    "description": "Vérifiez en temps réel si le REM (Réseau express métropolitain) de Montréal est en panne ou en maintenance."
+  },
+  "status": {
+    "yes": "OUI",
+    "no": "NON",
+    "maintenance": "MAINTENANCE",
+    "disrupted": "PERTURBÉ",
+    "down": "Le REM est en panne",
+    "ok": "Le REM fonctionne normalement",
+    "maintenanceActive": "Le REM est en maintenance planifiée",
+    "disruption": "Le service du REM est perturbé",
+    "lastUpdate": "Dernière mise à jour"
+  },
+  "sections": {
+    "title": "Sections affectées",
+    "none": "Aucune section affectée",
+    "station": "Station",
+    "between": "entre {from} et {to}"
+  },
+  "maintenance": {
+    "title": "Maintenances",
+    "planned": "Maintenance prévue",
+    "ongoing": "Maintenance en cours",
+    "upcoming": "Maintenances à venir",
+    "from": "Du",
+    "to": "au",
+    "sections": "Sections concernées",
+    "none": "Aucune maintenance prévue"
+  },
+  "report": {
+    "button": "Signaler un problème",
+    "thanks": "Merci pour votre signalement!",
+    "error": "Erreur lors du signalement",
+    "alreadyReported": "Vous avez déjà signalé un problème récemment",
+    "selectType": "Type de problème",
+    "types": {
+      "panne": "Panne complète",
+      "retard": "Retard important",
+      "autre": "Autre problème"
+    }
+  },
+  "community": {
+    "title": "Signalements de la communauté",
+    "count": "{count, plural, =0 {Aucun signalement} one {# personne a signalé un problème} other {# personnes ont signalé un problème}} dans la dernière heure",
+    "recentReports": "Signalements récents"
+  },
+  "history": {
+    "title": "Historique des 7 derniers jours",
+    "noIncidents": "Aucun incident cette semaine",
+    "incident": "Incident",
+    "resolved": "Résolu",
+    "ongoing": "En cours",
+    "duration": "Durée"
+  },
+  "language": {
+    "switch": "English",
+    "current": "FR"
+  },
+  "footer": {
+    "disclaimer": "Ce site n'est pas affilié au REM ou à CDPQ Infra.",
+    "data": "Données basées sur les alertes SMS officielles du REM."
+  }
+}

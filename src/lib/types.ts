@@ -1,0 +1,105 @@
+export type Locale = "fr" | "en";
+
+export type Branch = "sud" | "tronc" | "ouest" | "deux-montagnes";
+
+export type GlobalStatus = "ok" | "perturbation" | "panne" | "maintenance";
+
+export type IncidentType = "panne" | "perturbation" | "reprise";
+
+export type ReportType = "panne" | "retard" | "autre";
+
+export interface LocalizedString {
+  fr: string;
+  en: string;
+}
+
+export interface Station {
+  id: string;
+  name: LocalizedString;
+  branch: Branch;
+  order: number;
+}
+
+export interface Section {
+  id: string;
+  fromStation: string;
+  toStation: string;
+  branch: Branch;
+}
+
+export interface BranchInfo {
+  id: Branch;
+  name: LocalizedString;
+  color: string;
+}
+
+export interface Incident {
+  id: string;
+  rawMessage: string;
+  type: IncidentType;
+  affectedSections: string[];
+  affectedStations: string[];
+  description: string;
+  timestamp: Date;
+  resolvedAt: Date | null;
+  isActive: boolean;
+  source: "twilio";
+}
+
+export interface Maintenance {
+  id: string;
+  title: LocalizedString;
+  description: LocalizedString;
+  affectedSections: string[];
+  affectedStations: string[];
+  startDate: Date;
+  endDate: Date;
+  isActive: boolean;
+  createdAt: Date;
+}
+
+export interface UserReport {
+  id: string;
+  stationId: string | null;
+  type: ReportType;
+  timestamp: Date;
+  ipHash: string;
+  expiresAt: Date;
+}
+
+export interface CurrentStatus {
+  globalStatus: GlobalStatus;
+  hasActiveIncident: boolean;
+  hasActiveMaintenance: boolean;
+  activeIncidentsCount: number;
+  activeMaintenancesCount: number;
+  activeUserReports: number;
+  affectedSections: string[];
+  lastUpdate: Date;
+}
+
+// API Response types
+export interface ReportsByType {
+  panne: number;
+  retard: number;
+  autre: number;
+}
+
+export interface StatusResponse {
+  status: CurrentStatus;
+  activeIncidents: Incident[];
+  activeMaintenances: Maintenance[];
+  userReportsCount: number;
+  userReportsByType: ReportsByType;
+  recentHistory: Incident[];
+}
+
+export interface ReportRequest {
+  type: ReportType;
+  stationId?: string;
+}
+
+export interface ReportResponse {
+  success: boolean;
+  message: string;
+}

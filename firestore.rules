@@ -1,0 +1,14 @@
+rules_version = '2';
+
+// IMPORTANT: Ces règles bloquent tout accès client.
+// Toutes les opérations passent par le Firebase Admin SDK côté serveur.
+// C'est la configuration la plus sécurisée pour ce use case.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Bloquer tout accès client - tout passe par Admin SDK
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
