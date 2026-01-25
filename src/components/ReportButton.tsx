@@ -1,16 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
-import type { ReportType, ReportResponse } from "@/lib/types";
+import { useTranslations, useLocale } from "next-intl";
+import type { ReportType, ReportResponse, Locale } from "@/lib/types";
+import { stations } from "@/lib/stations";
 
 interface ReportButtonProps {
   onReportSubmitted?: () => void;
 }
 
+type Step = "closed" | "selectType" | "selectStation";
+
 export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
   const t = useTranslations("report");
-  const [isOpen, setIsOpen] = useState(false);
+  const locale = useLocale() as Locale;
+  const [step, setStep] = useState<Step>("closed");
+  const [selectedType, setSelectedType] = useState<ReportType | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<{
     type: "success" | "error";
@@ -23,7 +28,31 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
     { value: "autre", label: t("types.autre"), icon: "❓" },
   ];
 
-  const handleReport = async (type: ReportType) => {
+  // Sort stations by branch and order
+  const sortedStations = [...stations].sort((a, b) => {
+    const branchOrder: Record<string, number> = {
+      sud: 1,
+      tronc: 2,
+      ouest: 3,
+      "deux-montagnes": 4,
+    };
+    if (a.branch !== b.branch) {
+      return (branchOrder[a.branch] ?? 99) - (branchOrder[b.branch] ?? 99);
+    }
+    return a.order - b.order;
+  });
+
+  const handleTypeSelect = (type: ReportType) => {
+    setSelectedType(type);
+    if (type === "autre") {
+      // "Autre" doesn't need station selection
+      submitReport(type, null);
+    } else {
+      setStep("selectStation");
+    }
+  };
+
+  const submitReport = async (type: ReportType, stationId: string | null) => {
     setIsLoading(true);
     setMessage(null);
 
@@ -33,14 +62,15 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ type }),
+        body: JSON.stringify({ type, stationId }),
       });
 
       const data: ReportResponse = await response.json();
 
       if (data.success) {
         setMessage({ type: "success", text: t("thanks") });
-        setIsOpen(false);
+        setStep("closed");
+        setSelectedType(null);
         onReportSubmitted?.();
       } else {
         setMessage({
@@ -53,6 +83,21 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleStationSelect = (stationId: string | null) => {
+    if (selectedType) {
+      submitReport(selectedType, stationId);
+    }
+  };
+
+  const handleCancel = () => {
+    setStep("closed");
+    setSelectedType(null);
+  };
+
+  const handleBack = () => {
+    setStep("selectType");
   };
 
   return (
@@ -72,9 +117,9 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
         </div>
       )}
 
-      {!isOpen ? (
+      {step === "closed" && (
         <button
-          onClick={() => setIsOpen(true)}
+          onClick={() => setStep("selectType")}
           className="
             w-full
             bg-gradient-to-r from-amber-500 to-orange-500
@@ -98,7 +143,9 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
           <span className="text-2xl group-hover:scale-110 transition-transform">⚠️</span>
           {t("button")}
         </button>
-      ) : (
+      )}
+
+      {step === "selectType" && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
           <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
             <h4 className="font-semibold text-gray-900">{t("selectType")}</h4>
@@ -107,7 +154,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
             {reportTypes.map((type) => (
               <button
                 key={type.value}
-                onClick={() => handleReport(type.value)}
+                onClick={() => handleTypeSelect(type.value)}
                 disabled={isLoading}
                 className="
                   w-full
@@ -132,10 +179,83 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
           </div>
           <div className="px-4 pb-4">
             <button
-              onClick={() => setIsOpen(false)}
+              onClick={handleCancel}
               className="w-full text-gray-500 hover:text-gray-700 text-sm py-2 transition-colors"
             >
-              ← Annuler
+              ← {t("cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === "selectStation" && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
+            <h4 className="font-semibold text-gray-900">{t("selectStation")}</h4>
+            <p className="text-sm text-gray-500 mt-1">
+              {selectedType === "panne" ? t("types.panne") : t("types.retard")}
+            </p>
+          </div>
+          <div className="p-4 max-h-64 overflow-y-auto space-y-1">
+            {/* Option to skip station selection */}
+            <button
+              onClick={() => handleStationSelect(null)}
+              disabled={isLoading}
+              className="
+                w-full
+                flex items-center gap-3
+                bg-amber-50
+                hover:bg-amber-100
+                disabled:opacity-50
+                disabled:cursor-not-allowed
+                text-amber-800
+                py-2.5
+                px-4
+                rounded-lg
+                transition-colors
+                text-left
+                font-medium
+                text-sm
+                mb-2
+              "
+            >
+              <span>🚇</span>
+              {t("noStation")}
+            </button>
+            
+            <div className="border-t border-gray-100 pt-2">
+              {sortedStations.map((station) => (
+                <button
+                  key={station.id}
+                  onClick={() => handleStationSelect(station.id)}
+                  disabled={isLoading}
+                  className="
+                    w-full
+                    flex items-center gap-2
+                    hover:bg-gray-50
+                    disabled:opacity-50
+                    disabled:cursor-not-allowed
+                    text-gray-700
+                    py-2
+                    px-3
+                    rounded-lg
+                    transition-colors
+                    text-left
+                    text-sm
+                  "
+                >
+                  <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full flex-shrink-0"></span>
+                  {station.name[locale]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="px-4 pb-4 border-t border-gray-100 pt-3">
+            <button
+              onClick={handleBack}
+              className="w-full text-gray-500 hover:text-gray-700 text-sm py-2 transition-colors"
+            >
+              ← {t("back")}
             </button>
           </div>
         </div>

@@ -85,7 +85,12 @@ export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) 
           </div>
 
           {/* Status Text */}
-          <h1 className="text-5xl sm:text-6xl md:text-8xl lg:text-9xl font-black tracking-tight mb-4">
+          <h1 className={`
+            font-black tracking-tight mb-4
+            ${status === "maintenance" 
+              ? "text-3xl sm:text-4xl md:text-6xl lg:text-7xl" 
+              : "text-5xl sm:text-6xl md:text-8xl lg:text-9xl"}
+          `}>
             {t(config.text)}
           </h1>
 

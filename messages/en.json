@@ -36,6 +36,10 @@
     "error": "Error submitting report",
     "alreadyReported": "You have already reported a problem recently",
     "selectType": "Problem type",
+    "selectStation": "At which station?",
+    "noStation": "I don't know / General",
+    "cancel": "Cancel",
+    "back": "Back",
     "types": {
       "panne": "Complete outage",
       "retard": "Major delay",

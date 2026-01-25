@@ -36,6 +36,10 @@
     "error": "Erreur lors du signalement",
     "alreadyReported": "Vous avez déjà signalé un problème récemment",
     "selectType": "Type de problème",
+    "selectStation": "À quelle station?",
+    "noStation": "Je ne sais pas / Général",
+    "cancel": "Annuler",
+    "back": "Retour",
     "types": {
       "panne": "Panne complète",
       "retard": "Retard important",

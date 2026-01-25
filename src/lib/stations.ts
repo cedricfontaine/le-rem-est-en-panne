@@ -42,3 +42,45 @@ export function getStationsByBranch(branchId: string): Station[] {
     .filter((s) => s.branch === branchId)
     .sort((a, b) => a.order - b.order);
 }
+
+/**
+ * Sort sections by station order on the line
+ * Sections are ordered by the minimum order of their fromStation and toStation
+ */
+export function sortSectionsByOrder(sectionIds: string[]): string[] {
+  return sectionIds.sort((a, b) => {
+    const sectionA = getSectionById(a);
+    const sectionB = getSectionById(b);
+    
+    if (!sectionA || !sectionB) return 0;
+    
+    const stationA1 = getStationById(sectionA.fromStation);
+    const stationA2 = getStationById(sectionA.toStation);
+    const stationB1 = getStationById(sectionB.fromStation);
+    const stationB2 = getStationById(sectionB.toStation);
+    
+    // Get the minimum order for each section
+    const orderA = Math.min(
+      stationA1?.order ?? 999,
+      stationA2?.order ?? 999
+    );
+    const orderB = Math.min(
+      stationB1?.order ?? 999,
+      stationB2?.order ?? 999
+    );
+    
+    // First sort by branch, then by order
+    if (sectionA.branch !== sectionB.branch) {
+      // Order branches: sud, tronc, ouest, deux-montagnes
+      const branchOrder: Record<string, number> = {
+        sud: 1,
+        tronc: 2,
+        ouest: 3,
+        "deux-montagnes": 4,
+      };
+      return (branchOrder[sectionA.branch] ?? 99) - (branchOrder[sectionB.branch] ?? 99);
+    }
+    
+    return orderA - orderB;
+  });
+}

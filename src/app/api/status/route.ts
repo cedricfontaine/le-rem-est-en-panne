@@ -103,20 +103,47 @@ export async function GET() {
     );
 
     // Get user reports count (last hour) with breakdown by type
+    // Apply time decay: more recent reports have more weight
     const reportsSnap = await db
       .collection(COLLECTIONS.USER_REPORTS)
       .where("timestamp", ">=", oneHourAgo)
       .get();
 
-    const userReportsCount = reportsSnap.size;
     const userReportsByType = { panne: 0, retard: 0, autre: 0 };
+    let weightedReportsCount = 0;
     
     reportsSnap.docs.forEach((doc) => {
-      const type = doc.data().type as "panne" | "retard" | "autre";
+      const data = doc.data();
+      const type = data.type as "panne" | "retard" | "autre";
+      const reportTime = data.timestamp?.toDate() || new Date();
+      const ageInMinutes = (now.getTime() - reportTime.getTime()) / (1000 * 60);
+      
+      // Calculate weight based on age
+      // 0-5 min: 100%, 5-15 min: 75%, 15-30 min: 50%, 30-60 min: 25%
+      let weight = 0;
+      if (ageInMinutes <= 5) {
+        weight = 1.0;
+      } else if (ageInMinutes <= 15) {
+        weight = 0.75;
+      } else if (ageInMinutes <= 30) {
+        weight = 0.5;
+      } else if (ageInMinutes <= 60) {
+        weight = 0.25;
+      }
+      
+      weightedReportsCount += weight;
+      
+      // For type breakdown, also apply weight
       if (type && userReportsByType.hasOwnProperty(type)) {
-        userReportsByType[type]++;
+        userReportsByType[type] += weight;
       }
     });
+    
+    // Round the weighted counts
+    const userReportsCount = Math.round(weightedReportsCount);
+    userReportsByType.panne = Math.round(userReportsByType.panne);
+    userReportsByType.retard = Math.round(userReportsByType.retard);
+    userReportsByType.autre = Math.round(userReportsByType.autre);
 
     // Get recent history (last 7 days, resolved incidents)
     const historySnap = await db

@@ -70,6 +70,19 @@ export async function POST(request: NextRequest) {
 
     // Parse the SMS
     const parsed = parseSMS(smsBody);
+    
+    // Ignore subscription/administrative messages
+    if (parsed.type === "ignore") {
+      console.log("Ignoring administrative message");
+      return new NextResponse(
+        '<?xml version="1.0" encoding="UTF-8"?><Response></Response>',
+        {
+          status: 200,
+          headers: { "Content-Type": "application/xml" },
+        }
+      );
+    }
+    
     const db = getDb();
 
     if (parsed.type === "reprise") {

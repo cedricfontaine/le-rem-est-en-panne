@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useLocale } from "next-intl";
 import type { Maintenance, Locale } from "@/lib/types";
-import { getSectionLabel } from "@/lib/stations";
+import { getSectionLabel, sortSectionsByOrder } from "@/lib/stations";
 
 interface MaintenanceAlertProps {
   maintenances: Maintenance[];
@@ -114,7 +114,7 @@ function MaintenanceCard({ maintenance, locale, formatDate }: MaintenanceCardPro
       </div>
       {maintenance.affectedSections.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {maintenance.affectedSections.map((sectionId) => (
+          {sortSectionsByOrder(maintenance.affectedSections).map((sectionId) => (
             <span
               key={sectionId}
               className="text-xs bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full font-medium"

@@ -2,7 +2,7 @@
 
 import { useTranslations, useLocale } from "next-intl";
 import type { Locale } from "@/lib/types";
-import { getSectionLabel, getBranchName, getSectionById } from "@/lib/stations";
+import { getSectionLabel, getBranchName, getSectionById, sortSectionsByOrder } from "@/lib/stations";
 
 interface SectionsListProps {
   affectedSections: string[];
@@ -46,7 +46,7 @@ export default function SectionsList({ affectedSections }: SectionsListProps) {
               {getBranchName(branch, locale)}
             </h4>
             <div className="flex flex-wrap gap-2">
-              {sections.map((sectionId) => (
+              {sortSectionsByOrder(sections).map((sectionId) => (
                 <span
                   key={sectionId}
                   className="inline-flex items-center gap-1.5 bg-red-100 text-red-800 px-3 py-1.5 rounded-lg text-sm font-medium"

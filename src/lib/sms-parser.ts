@@ -2,18 +2,31 @@ import type { IncidentType } from "./types";
 import { stations, sections } from "./stations";
 
 interface ParsedSMS {
-  type: IncidentType;
+  type: IncidentType | "ignore";
   description: string;
   affectedStations: string[];
   affectedSections: string[];
 }
+
+// Messages to ignore (subscription, unsubscription, etc.)
+const IGNORE_KEYWORDS = [
+  "confirmons votre abonnement",
+  "subscription confirmed",
+  "textez modifier",
+  "textez arret",
+  "text stop",
+  "text modify",
+  "desabonner",
+  "unsubscribe",
+  "preferences",
+];
 
 // Keywords to detect incident type
 const PANNE_KEYWORDS = [
   "panne",
   "arrêt",
   "arret",
-  "interruption",
+  "interruption service",  // More specific to avoid matching "reprise indeterminee"
   "hors service",
   "interrompu",
   "fermé",
@@ -21,29 +34,48 @@ const PANNE_KEYWORDS = [
 ];
 
 const PERTURBATION_KEYWORDS = [
+  "ralentissement",  // Most common in REM messages
   "retard",
   "perturbation",
-  "ralentissement",
   "délai",
   "delai",
   "attente",
 ];
 
 const REPRISE_KEYWORDS = [
-  "reprise",
+  "service normal",  // REM uses "Service normal du REM"
+  "reprise du service",
   "rétabli",
   "retabli",
-  "normal",
   "terminé",
   "termine",
   "résolu",
   "resolu",
 ];
 
+// Pattern to detect "ensemble du reseau" (whole network)
+const WHOLE_NETWORK_KEYWORDS = [
+  "ensemble du reseau",
+  "ensemble du réseau",
+  "tout le reseau",
+  "tout le réseau",
+];
+
 export function parseSMS(message: string): ParsedSMS {
   const lowerMessage = message.toLowerCase();
 
-  // Detect incident type
+  // Check if this is a message to ignore (subscription, etc.)
+  if (IGNORE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
+    return {
+      type: "ignore",
+      description: message.trim(),
+      affectedStations: [],
+      affectedSections: [],
+    };
+  }
+
+  // Detect incident type - order matters!
+  // Check for "service normal" first (reprise)
   let type: IncidentType = "perturbation";
 
   if (REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
@@ -54,21 +86,62 @@ export function parseSMS(message: string): ParsedSMS {
     type = "perturbation";
   }
 
+  // Check if whole network is affected
+  const isWholeNetwork = WHOLE_NETWORK_KEYWORDS.some((kw) => lowerMessage.includes(kw));
+
   // Detect affected stations
   const affectedStations: string[] = [];
-  for (const station of stations) {
-    const nameFr = station.name.fr.toLowerCase();
-    const nameEn = station.name.en.toLowerCase();
-    if (lowerMessage.includes(nameFr) || lowerMessage.includes(nameEn)) {
-      affectedStations.push(station.id);
+  
+  // Try to extract stations from "entre X et Y" pattern
+  const entrePattern = /entre\s+(.+?)\s+et\s+(.+?)(?:\s+toutes|\s+direction|\.|$)/i;
+  const entreMatch = message.match(entrePattern);
+  
+  if (entreMatch) {
+    const station1Name = entreMatch[1].trim().toLowerCase();
+    const station2Name = entreMatch[2].trim().toLowerCase();
+    
+    // Find matching stations
+    for (const station of stations) {
+      const nameFr = station.name.fr.toLowerCase();
+      const nameEn = station.name.en.toLowerCase();
+      
+      if (nameFr.includes(station1Name) || station1Name.includes(nameFr) ||
+          nameEn.includes(station1Name) || station1Name.includes(nameEn)) {
+        if (!affectedStations.includes(station.id)) {
+          affectedStations.push(station.id);
+        }
+      }
+      if (nameFr.includes(station2Name) || station2Name.includes(nameFr) ||
+          nameEn.includes(station2Name) || station2Name.includes(nameEn)) {
+        if (!affectedStations.includes(station.id)) {
+          affectedStations.push(station.id);
+        }
+      }
+    }
+  }
+  
+  // Fallback: scan for any station names in the message
+  if (affectedStations.length === 0) {
+    for (const station of stations) {
+      const nameFr = station.name.fr.toLowerCase();
+      const nameEn = station.name.en.toLowerCase();
+      if (lowerMessage.includes(nameFr) || lowerMessage.includes(nameEn)) {
+        affectedStations.push(station.id);
+      }
     }
   }
 
-  // Detect affected sections based on stations found
+  // Detect affected sections
   const affectedSections: string[] = [];
 
-  // If we found stations, find sections that connect them
-  if (affectedStations.length >= 2) {
+  // If whole network, add all sections
+  if (isWholeNetwork) {
+    for (const section of sections) {
+      affectedSections.push(section.id);
+    }
+  } else if (affectedStations.length >= 2) {
+    // Find sections between the two stations
+    // For now, add all sections connected to either station
     for (const section of sections) {
       if (
         affectedStations.includes(section.fromStation) ||
@@ -89,12 +162,11 @@ export function parseSMS(message: string): ParsedSMS {
     }
   }
 
-  // Check for branch mentions
+  // Check for branch mentions (as fallback)
   const branchKeywords: Record<string, string[]> = {
-    sud: ["rive-sud", "rive sud", "brossard", "south shore"],
-    ouest: ["ouest", "west", "aéroport", "aeroport", "yul", "airport"],
+    sud: ["rive-sud", "rive sud"],
+    ouest: ["aéroport", "aeroport", "yul", "airport"],
     "deux-montagnes": ["deux-montagnes", "deux montagnes"],
-    tronc: ["centre-ville", "downtown", "gare centrale", "central station"],
   };
 
   for (const [branch, keywords] of Object.entries(branchKeywords)) {
