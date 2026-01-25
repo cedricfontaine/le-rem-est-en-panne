@@ -12,7 +12,7 @@
     "next": "14.2.35",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "next-intl": "^3.26.3",
+    "next-intl": "^4.7.0",
     "firebase-admin": "^13.0.2",
     "twilio": "^5.5.0"
   },
