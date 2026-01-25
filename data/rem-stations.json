@@ -57,61 +57,61 @@
     {
       "id": "cote-de-liesse",
       "name": { "fr": "Côte-de-Liesse", "en": "Côte-de-Liesse" },
-      "branch": "ouest",
+      "branch": "nord",
       "order": 10
     },
     {
       "id": "montpellier",
       "name": { "fr": "Montpellier", "en": "Montpellier" },
-      "branch": "ouest",
+      "branch": "nord",
       "order": 11
     },
     {
       "id": "du-ruisseau",
       "name": { "fr": "Du Ruisseau", "en": "Du Ruisseau" },
-      "branch": "ouest",
+      "branch": "nord",
       "order": 12
     },
     {
       "id": "bois-franc",
       "name": { "fr": "Bois-Franc", "en": "Bois-Franc" },
-      "branch": "deux-montagnes",
+      "branch": "nord",
       "order": 13
     },
     {
       "id": "sunnybrooke",
       "name": { "fr": "Sunnybrooke", "en": "Sunnybrooke" },
-      "branch": "deux-montagnes",
+      "branch": "nord",
       "order": 14
     },
     {
       "id": "roxboro-pierrefonds",
       "name": { "fr": "Pierrefonds-Roxboro", "en": "Pierrefonds-Roxboro" },
-      "branch": "deux-montagnes",
+      "branch": "nord",
       "order": 15
     },
     {
       "id": "ile-bigras",
       "name": { "fr": "Île-Bigras", "en": "Île-Bigras" },
-      "branch": "deux-montagnes",
+      "branch": "nord",
       "order": 16
     },
     {
       "id": "sainte-dorothee",
       "name": { "fr": "Sainte-Dorothée", "en": "Sainte-Dorothée" },
-      "branch": "deux-montagnes",
+      "branch": "nord",
       "order": 17
     },
     {
       "id": "grand-moulin",
       "name": { "fr": "Grand-Moulin", "en": "Grand-Moulin" },
-      "branch": "deux-montagnes",
+      "branch": "nord",
       "order": 18
     },
     {
       "id": "deux-montagnes",
       "name": { "fr": "Deux-Montagnes", "en": "Deux-Montagnes" },
-      "branch": "deux-montagnes",
+      "branch": "nord",
       "order": 19
     }
   ],
@@ -168,82 +168,77 @@
       "id": "mont-royal_cote-de-liesse",
       "fromStation": "mont-royal",
       "toStation": "cote-de-liesse",
-      "branch": "ouest"
+      "branch": "nord"
     },
     {
       "id": "cote-de-liesse_montpellier",
       "fromStation": "cote-de-liesse",
       "toStation": "montpellier",
-      "branch": "ouest"
+      "branch": "nord"
     },
     {
       "id": "montpellier_du-ruisseau",
       "fromStation": "montpellier",
       "toStation": "du-ruisseau",
-      "branch": "ouest"
+      "branch": "nord"
     },
     {
-      "id": "mont-royal_bois-franc",
-      "fromStation": "mont-royal",
+      "id": "du-ruisseau_bois-franc",
+      "fromStation": "du-ruisseau",
       "toStation": "bois-franc",
-      "branch": "deux-montagnes"
+      "branch": "nord"
     },
     {
       "id": "bois-franc_sunnybrooke",
       "fromStation": "bois-franc",
       "toStation": "sunnybrooke",
-      "branch": "deux-montagnes"
+      "branch": "nord"
     },
     {
       "id": "sunnybrooke_roxboro-pierrefonds",
       "fromStation": "sunnybrooke",
       "toStation": "roxboro-pierrefonds",
-      "branch": "deux-montagnes"
+      "branch": "nord"
     },
     {
       "id": "roxboro-pierrefonds_ile-bigras",
       "fromStation": "roxboro-pierrefonds",
       "toStation": "ile-bigras",
-      "branch": "deux-montagnes"
+      "branch": "nord"
     },
     {
       "id": "ile-bigras_sainte-dorothee",
       "fromStation": "ile-bigras",
       "toStation": "sainte-dorothee",
-      "branch": "deux-montagnes"
+      "branch": "nord"
     },
     {
       "id": "sainte-dorothee_grand-moulin",
       "fromStation": "sainte-dorothee",
       "toStation": "grand-moulin",
-      "branch": "deux-montagnes"
+      "branch": "nord"
     },
     {
       "id": "grand-moulin_deux-montagnes",
       "fromStation": "grand-moulin",
       "toStation": "deux-montagnes",
-      "branch": "deux-montagnes"
+      "branch": "nord"
     }
   ],
   "branches": [
     {
       "id": "sud",
-      "name": { "fr": "Ligne Rive-Sud", "en": "South Shore Line" },
+      "name": { "fr": "Rive-Sud", "en": "South Shore" },
       "color": "#00A651"
     },
     {
       "id": "tronc",
-      "name": { "fr": "Tronc commun", "en": "Common Trunk" },
+      "name": { "fr": "Centre-ville", "en": "Downtown" },
       "color": "#00A651"
     },
     {
-      "id": "ouest",
-      "name": { "fr": "Antenne Aéroport", "en": "Airport Spur" },
-      "color": "#00A651"
-    },
-    {
-      "id": "deux-montagnes",
-      "name": { "fr": "Antenne Deux-Montagnes", "en": "Deux-Montagnes Spur" },
+      "id": "nord",
+      "name": { "fr": "Couronne Nord", "en": "North Shore" },
       "color": "#00A651"
     }
   ]
