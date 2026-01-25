@@ -1,8 +1,17 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
+@import "tailwindcss";
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+/* Custom theme extending Tailwind */
+@theme {
+  --color-rem-green: #00A651;
+  --color-rem-green-dark: #008542;
+  --color-rem-red: #DC2626;
+  --color-rem-orange: #F59E0B;
+  --color-rem-blue: #0072BC;
+  
+  --font-family-display: 'Inter', system-ui, sans-serif;
+  --font-family-body: 'Inter', system-ui, sans-serif;
+}
 
 :root {
   --rem-green: #00A651;
