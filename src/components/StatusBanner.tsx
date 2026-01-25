@@ -48,10 +48,35 @@ export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) 
   const config = STATUS_CONFIG[status];
 
   const formatTime = (date: Date) => {
-    return new Intl.DateTimeFormat("fr-CA", {
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(date);
+    const now = new Date();
+    const isToday = date.toDateString() === now.toDateString();
+    
+    if (isToday) {
+      return new Intl.DateTimeFormat("fr-CA", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(date);
+    } else {
+      return new Intl.DateTimeFormat("fr-CA", {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(date);
+    }
+  };
+
+  // Choose the right label based on status
+  const getTimeLabel = () => {
+    switch (status) {
+      case "panne":
+      case "perturbation":
+        return t("since");
+      case "maintenance":
+        return t("started");
+      default:
+        return t("lastUpdate");
+    }
   };
 
   return (
@@ -101,7 +126,7 @@ export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) 
           {/* Last Update */}
           <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 text-sm">
             <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
-            {t("lastUpdate")} : {formatTime(lastUpdate)}
+            {getTimeLabel()} : {formatTime(lastUpdate)}
           </div>
         </div>
       </div>

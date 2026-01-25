@@ -12,7 +12,9 @@
     "ok": "Le REM fonctionne normalement",
     "maintenanceActive": "Le REM est en maintenance planifiée",
     "disruption": "Le service du REM est perturbé",
-    "lastUpdate": "Dernière mise à jour"
+    "lastUpdate": "Dernière mise à jour",
+    "since": "Depuis",
+    "started": "Début"
   },
   "sections": {
     "title": "Sections affectées",

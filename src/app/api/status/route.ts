@@ -173,16 +173,51 @@ export async function GET() {
 
     // Recalculate global status based on current data
     let globalStatus: GlobalStatus = "ok";
+    let lastSignificantChange: Date = now;
 
     if (activeIncidents.some((i) => i.type === "panne")) {
       globalStatus = "panne";
+      // Use the most recent panne incident timestamp
+      const panneIncident = activeIncidents.find((i) => i.type === "panne");
+      if (panneIncident) {
+        lastSignificantChange = panneIncident.timestamp;
+      }
     } else if (activeIncidents.some((i) => i.type === "perturbation")) {
       globalStatus = "perturbation";
+      // Use the most recent perturbation incident timestamp
+      const perturbationIncident = activeIncidents.find((i) => i.type === "perturbation");
+      if (perturbationIncident) {
+        lastSignificantChange = perturbationIncident.timestamp;
+      }
     } else if (activeMaintenances.some((m) => m.isActive)) {
       globalStatus = "maintenance";
+      // Use the maintenance start time
+      const activeMaintenance = activeMaintenances.find((m) => m.isActive);
+      if (activeMaintenance) {
+        lastSignificantChange = activeMaintenance.startDate;
+      }
+    } else {
+      // Status is OK - find when it became OK
+      // Check if there's a recent resolved incident
+      const lastResolved = recentHistory.find((i) => !i.isActive && i.resolvedAt);
+      if (lastResolved && lastResolved.resolvedAt) {
+        lastSignificantChange = lastResolved.resolvedAt;
+      } else {
+        // Check if there was a maintenance that just ended
+        const justEndedMaintenance = maintenancesSnap.docs
+          .map((doc) => doc.data())
+          .find((m) => {
+            const endDate = m.endDate?.toDate();
+            return endDate && endDate < now && (now.getTime() - endDate.getTime()) < 24 * 60 * 60 * 1000;
+          });
+        if (justEndedMaintenance) {
+          lastSignificantChange = justEndedMaintenance.endDate.toDate();
+        }
+      }
     }
 
     status.globalStatus = globalStatus;
+    status.lastUpdate = lastSignificantChange;
     status.hasActiveIncident = activeIncidents.length > 0;
     status.hasActiveMaintenance = activeMaintenances.some((m) => m.isActive);
     status.activeIncidentsCount = activeIncidents.length;

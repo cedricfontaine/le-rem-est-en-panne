@@ -1,4 +1,6 @@
 # Security scanning workflow
+# Note: CodeQL and Dependency Review require GitHub Advanced Security (paid for private repos)
+# These jobs are disabled for private repos. Enable them if you upgrade to a paid plan.
 name: Security
 
 on:
@@ -12,49 +14,8 @@ on:
 
 permissions:
   contents: read
-  security-events: write
-  actions: read
 
 jobs:
-  # CodeQL Analysis for JavaScript/TypeScript
-  codeql:
-    name: CodeQL Analysis
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
-        with:
-          languages: javascript-typescript
-          queries: security-and-quality
-
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
-        with:
-          category: "/language:javascript-typescript"
-
-  # Dependency vulnerability scanning
-  dependency-review:
-    name: Dependency Review
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Dependency Review
-        uses: actions/dependency-review-action@v4
-        with:
-          fail-on-severity: high
-          deny-licenses: GPL-3.0, AGPL-3.0
-
   # npm audit
   npm-audit:
     name: npm Audit

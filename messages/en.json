@@ -12,7 +12,9 @@
     "ok": "The REM is running normally",
     "maintenanceActive": "The REM is under planned maintenance",
     "disruption": "REM service is disrupted",
-    "lastUpdate": "Last update"
+    "lastUpdate": "Last update",
+    "since": "Since",
+    "started": "Started"
   },
   "sections": {
     "title": "Affected sections",
