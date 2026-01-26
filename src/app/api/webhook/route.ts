@@ -5,6 +5,18 @@ import { parseSMS } from "@/lib/sms-parser";
 import { FieldValue } from "firebase-admin/firestore";
 import type { GlobalStatus } from "@/lib/types";
 
+// GET method for testing/verification (Twilio webhooks use POST)
+export async function GET() {
+  return NextResponse.json(
+    {
+      message: "Webhook endpoint is active. Twilio should use POST method.",
+      endpoint: "/api/webhook",
+      method: "POST",
+    },
+    { status: 200 }
+  );
+}
+
 export async function POST(request: NextRequest) {
   try {
     // Get the raw body for signature validation
@@ -67,9 +79,12 @@ export async function POST(request: NextRequest) {
     }
 
     console.log(`Received SMS from ${from}: ${smsBody}`);
+    console.log(`SMS body length: ${smsBody.length}, first 100 chars: ${smsBody.substring(0, 100)}`);
 
     // Parse the SMS
     const parsed = parseSMS(smsBody);
+    
+    console.log(`Parsed SMS type: ${parsed.type}, affected stations: ${parsed.affectedStations.length}, affected sections: ${parsed.affectedSections.length}`);
     
     // Ignore subscription/administrative messages
     if (parsed.type === "ignore") {

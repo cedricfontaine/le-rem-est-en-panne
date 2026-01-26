@@ -9,6 +9,7 @@ interface ParsedSMS {
 }
 
 // Messages to ignore (subscription, unsubscription, etc.)
+// Use full phrases to avoid false positives
 const IGNORE_KEYWORDS = [
   "confirmons votre abonnement",
   "subscription confirmed",
@@ -16,7 +17,8 @@ const IGNORE_KEYWORDS = [
   "textez arret",
   "text stop",
   "text modify",
-  "desabonner",
+  "pour vous desabonner",  // More specific: "ARRET pour vous desabonner"
+  "pour vous désabonner",
   "unsubscribe",
   "preferences",
 ];
@@ -64,8 +66,21 @@ const WHOLE_NETWORK_KEYWORDS = [
 export function parseSMS(message: string): ParsedSMS {
   const lowerMessage = message.toLowerCase();
 
-  // Check if this is a message to ignore (subscription, etc.)
-  if (IGNORE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
+  // Check if this is clearly a REM alert (starts with REM: or contains incident keywords)
+  const isREMAlert = 
+    message.trim().toUpperCase().startsWith("REM:") ||
+    PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
+    PERTURBATION_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
+    REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw));
+
+  // Check if message contains ignore keywords
+  const hasIgnoreKeywords = IGNORE_KEYWORDS.some((kw) => lowerMessage.includes(kw));
+
+  // Only ignore if:
+  // 1. It's NOT a REM alert (no incident keywords)
+  // 2. AND it contains ignore keywords
+  // This prevents ignoring real alerts that contain unsubscribe links at the end
+  if (!isREMAlert && hasIgnoreKeywords) {
     return {
       type: "ignore",
       description: message.trim(),
@@ -73,6 +88,8 @@ export function parseSMS(message: string): ParsedSMS {
       affectedSections: [],
     };
   }
+
+  // If it's a REM alert, process it even if it contains unsubscribe links
 
   // Detect incident type - order matters!
   // Check for "service normal" first (reprise)
