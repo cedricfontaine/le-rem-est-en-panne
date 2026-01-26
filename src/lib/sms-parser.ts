@@ -1,5 +1,5 @@
 import type { IncidentType } from "./types";
-import { stations, sections } from "./stations";
+import { stations, sections, getSectionsBetweenStations } from "./stations";
 
 interface ParsedSMS {
   type: IncidentType | "ignore";
@@ -117,23 +117,30 @@ export function parseSMS(message: string): ParsedSMS {
     const station1Name = entreMatch[1].trim().toLowerCase();
     const station2Name = entreMatch[2].trim().toLowerCase();
     
-    // Find matching stations
+    // Find matching stations in order (preserve the order from the message)
+    let station1Id: string | null = null;
+    let station2Id: string | null = null;
+    
     for (const station of stations) {
       const nameFr = station.name.fr.toLowerCase();
       const nameEn = station.name.en.toLowerCase();
       
-      if (nameFr.includes(station1Name) || station1Name.includes(nameFr) ||
-          nameEn.includes(station1Name) || station1Name.includes(nameEn)) {
-        if (!affectedStations.includes(station.id)) {
-          affectedStations.push(station.id);
-        }
+      if (!station1Id && (nameFr.includes(station1Name) || station1Name.includes(nameFr) ||
+          nameEn.includes(station1Name) || station1Name.includes(nameEn))) {
+        station1Id = station.id;
       }
-      if (nameFr.includes(station2Name) || station2Name.includes(nameFr) ||
-          nameEn.includes(station2Name) || station2Name.includes(nameEn)) {
-        if (!affectedStations.includes(station.id)) {
-          affectedStations.push(station.id);
-        }
+      if (!station2Id && (nameFr.includes(station2Name) || station2Name.includes(nameFr) ||
+          nameEn.includes(station2Name) || station2Name.includes(nameEn))) {
+        station2Id = station.id;
       }
+    }
+    
+    // Add stations in the order they appear in the message
+    if (station1Id) {
+      affectedStations.push(station1Id);
+    }
+    if (station2Id && station2Id !== station1Id) {
+      affectedStations.push(station2Id);
     }
   }
   
@@ -158,15 +165,12 @@ export function parseSMS(message: string): ParsedSMS {
     }
   } else if (affectedStations.length >= 2) {
     // Find sections between the two stations
-    // For now, add all sections connected to either station
-    for (const section of sections) {
-      if (
-        affectedStations.includes(section.fromStation) ||
-        affectedStations.includes(section.toStation)
-      ) {
-        affectedSections.push(section.id);
-      }
-    }
+    // Use the first two stations found (should be the ones from "entre X et Y")
+    const sectionsBetween = getSectionsBetweenStations(
+      affectedStations[0],
+      affectedStations[1]
+    );
+    affectedSections.push(...sectionsBetween);
   } else if (affectedStations.length === 1) {
     // Find sections connected to this station
     for (const section of sections) {

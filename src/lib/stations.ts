@@ -47,6 +47,59 @@ export function getStationsByBranch(branchId: string): Station[] {
  * Sort sections by station order on the line
  * Sections are ordered by the minimum order of their fromStation and toStation
  */
+/**
+ * Find all sections between two stations (inclusive)
+ * Returns sections that are on the path between station1 and station2
+ */
+export function getSectionsBetweenStations(
+  station1Id: string,
+  station2Id: string
+): string[] {
+  const station1 = getStationById(station1Id);
+  const station2 = getStationById(station2Id);
+
+  if (!station1 || !station2) {
+    return [];
+  }
+
+  // Determine the order range (handle both directions)
+  const minOrder = Math.min(station1.order, station2.order);
+  const maxOrder = Math.max(station1.order, station2.order);
+
+  // Find all sections where both stations are within the order range
+  // OR where one station is at the boundary and the other is within
+  const sectionsBetween: string[] = [];
+
+  for (const section of sections) {
+    const fromStation = getStationById(section.fromStation);
+    const toStation = getStationById(section.toStation);
+
+    if (!fromStation || !toStation) continue;
+
+    const fromOrder = fromStation.order;
+    const toOrder = toStation.order;
+
+    // Check if this section is between the two stations
+    // Both stations must be within [minOrder, maxOrder] inclusive
+    // OR one station is at the boundary (minOrder or maxOrder) and the other is within
+    const fromInRange = fromOrder >= minOrder && fromOrder <= maxOrder;
+    const toInRange = toOrder >= minOrder && toOrder <= maxOrder;
+    const fromAtBoundary = fromOrder === minOrder || fromOrder === maxOrder;
+    const toAtBoundary = toOrder === minOrder || toOrder === maxOrder;
+
+    if (
+      (fromInRange && toInRange) ||
+      (fromAtBoundary && toInRange) ||
+      (toAtBoundary && fromInRange) ||
+      (fromAtBoundary && toAtBoundary)
+    ) {
+      sectionsBetween.push(section.id);
+    }
+  }
+
+  return sectionsBetween;
+}
+
 export function sortSectionsByOrder(sectionIds: string[]): string[] {
   return sectionIds.sort((a, b) => {
     const sectionA = getSectionById(a);

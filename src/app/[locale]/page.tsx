@@ -130,28 +130,28 @@ export default function HomePage() {
           </>
         )}
 
-        {/* Maintenance Alerts */}
-        {data && data.activeMaintenances.length > 0 && (
-          <MaintenanceAlert maintenances={data.activeMaintenances} />
-        )}
+        {/* Report Button */}
+        <ReportButton onReportSubmitted={handleReportSubmitted} />
 
         {/* Affected Sections */}
         {data && data.status.affectedSections.length > 0 && (
           <SectionsList affectedSections={data.status.affectedSections} />
         )}
 
-        {/* Report Button */}
-        <ReportButton onReportSubmitted={handleReportSubmitted} />
+        {/* Maintenance Alerts */}
+        {data && data.activeMaintenances.length > 0 && (
+          <MaintenanceAlert maintenances={data.activeMaintenances} />
+        )}
 
         {/* Active Incidents */}
         {data && data.activeIncidents.length > 0 && (
           <IncidentList incidents={data.activeIncidents} showActive={true} />
         )}
 
-        {/* History */}
-        {data && (
+        {/* History - Show all recent incidents from the past week (including active ones) */}
+        {data && data.recentHistory.length > 0 && (
           <IncidentList
-            incidents={data.recentHistory.filter((i) => !i.isActive)}
+            incidents={data.recentHistory}
           />
         )}
       </main>
