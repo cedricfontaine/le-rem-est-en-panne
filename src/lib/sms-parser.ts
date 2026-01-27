@@ -55,6 +55,17 @@ const REPRISE_KEYWORDS = [
   "resolu",
 ];
 
+// "Reprise indeterminee" = resumption date unknown = ongoing incident, NOT a resolution
+// "termine" can false-match inside "indeterminee" -> never treat these as reprise
+const NOT_REPRISE_PHRASES = [
+  "reprise indeterminee",
+  "reprise indéterminée",
+  "reprise indeterminée",
+  "indeterminee",
+  "indéterminée",
+  "indeterminée",
+];
+
 // Pattern to detect "ensemble du reseau" (whole network)
 const WHOLE_NETWORK_KEYWORDS = [
   "ensemble du reseau",
@@ -62,6 +73,14 @@ const WHOLE_NETWORK_KEYWORDS = [
   "tout le reseau",
   "tout le réseau",
 ];
+
+/** Normalize string for accent-insensitive comparison (e.g. "Côte" matches "Cote") */
+function normalizeForMatch(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+}
 
 export function parseSMS(message: string): ParsedSMS {
   const lowerMessage = message.toLowerCase();
@@ -92,10 +111,17 @@ export function parseSMS(message: string): ParsedSMS {
   // If it's a REM alert, process it even if it contains unsubscribe links
 
   // Detect incident type - order matters!
-  // Check for "service normal" first (reprise)
+  // "Reprise indeterminee" = ongoing incident, not a resolution -> never treat as reprise
+  const isNotReprise = NOT_REPRISE_PHRASES.some((phrase) =>
+    normalizeForMatch(message).includes(normalizeForMatch(phrase))
+  );
+
   let type: IncidentType = "perturbation";
 
-  if (REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
+  if (
+    !isNotReprise &&
+    REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw))
+  ) {
     type = "reprise";
   } else if (PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
     type = "panne";
@@ -114,16 +140,17 @@ export function parseSMS(message: string): ParsedSMS {
   const entreMatch = message.match(entrePattern);
   
   if (entreMatch) {
-    const station1Name = entreMatch[1].trim().toLowerCase();
-    const station2Name = entreMatch[2].trim().toLowerCase();
+    const station1Name = normalizeForMatch(entreMatch[1].trim());
+    const station2Name = normalizeForMatch(entreMatch[2].trim());
     
     // Find matching stations in order (preserve the order from the message)
+    // Use accent-insensitive matching so "Cote-de-Liesse" matches "Côte-de-Liesse"
     let station1Id: string | null = null;
     let station2Id: string | null = null;
     
     for (const station of stations) {
-      const nameFr = station.name.fr.toLowerCase();
-      const nameEn = station.name.en.toLowerCase();
+      const nameFr = normalizeForMatch(station.name.fr);
+      const nameEn = normalizeForMatch(station.name.en);
       
       if (!station1Id && (nameFr.includes(station1Name) || station1Name.includes(nameFr) ||
           nameEn.includes(station1Name) || station1Name.includes(nameEn))) {
@@ -144,12 +171,13 @@ export function parseSMS(message: string): ParsedSMS {
     }
   }
   
-  // Fallback: scan for any station names in the message
+  // Fallback: scan for any station names in the message (accent-insensitive)
   if (affectedStations.length === 0) {
+    const normalizedMessage = normalizeForMatch(message);
     for (const station of stations) {
-      const nameFr = station.name.fr.toLowerCase();
-      const nameEn = station.name.en.toLowerCase();
-      if (lowerMessage.includes(nameFr) || lowerMessage.includes(nameEn)) {
+      const nameFr = normalizeForMatch(station.name.fr);
+      const nameEn = normalizeForMatch(station.name.en);
+      if (normalizedMessage.includes(nameFr) || normalizedMessage.includes(nameEn)) {
         affectedStations.push(station.id);
       }
     }
