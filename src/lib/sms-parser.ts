@@ -1,4 +1,5 @@
 import type { IncidentType } from "./types";
+import { stripUnsubscribeSuffix } from "./format";
 import { stations, sections, getSectionsBetweenStations } from "./stations";
 
 interface ParsedSMS {
@@ -248,7 +249,7 @@ export function parseSMS(message: string): ParsedSMS {
 
   return {
     type,
-    description: message.trim(),
+    description: stripUnsubscribeSuffix(message.trim()),
     affectedStations,
     affectedSections,
   };

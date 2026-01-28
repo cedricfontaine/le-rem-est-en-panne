@@ -3,6 +3,7 @@
 import { useTranslations, useLocale } from "next-intl";
 import type { Incident, Locale } from "@/lib/types";
 import { getSectionLabel } from "@/lib/stations";
+import { stripUnsubscribeSuffix } from "@/lib/format";
 
 interface IncidentListProps {
   incidents: Incident[];
@@ -106,7 +107,7 @@ export default function IncidentList({
               </div>
               
               <p className="text-gray-800 text-sm mb-3 line-clamp-2">
-                {incident.description}
+                {stripUnsubscribeSuffix(incident.description)}
               </p>
 
               {incident.affectedSections.length > 0 && (
