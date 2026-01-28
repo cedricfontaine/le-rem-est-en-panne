@@ -124,7 +124,21 @@ export function parseSMS(message: string): ParsedSMS {
   ) {
     type = "reprise";
   } else if (PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
-    type = "panne";
+    // "ARRET pour vous desabonner" = unsubscribe, not an outage — don't treat "arret" as panne
+    const arretInUnsubscribe =
+      (lowerMessage.includes("arret") || lowerMessage.includes("arrêt")) &&
+      (lowerMessage.includes("pour vous desabonner") ||
+        lowerMessage.includes("pour vous désabonner"));
+    const otherPanneMatch = PANNE_KEYWORDS.some(
+      (kw) =>
+        kw !== "arret" &&
+        kw !== "arrêt" &&
+        lowerMessage.includes(kw)
+    );
+    if (!arretInUnsubscribe || otherPanneMatch) {
+      type = "panne";
+    }
+    // else: only "arret" matched and it's in unsubscribe text → keep perturbation
   } else if (PERTURBATION_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
     type = "perturbation";
   }
