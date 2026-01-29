@@ -146,11 +146,11 @@ export async function GET() {
     userReportsByType.autre = Math.round(userReportsByType.autre);
 
     // Get recent history (last 7 days, resolved incidents)
+    // Sort by timestamp only for chronological order
     const historySnap = await db
       .collection(COLLECTIONS.INCIDENTS)
       .where("timestamp", ">=", sevenDaysAgo)
       .where("type", "!=", "reprise")
-      .orderBy("type")
       .orderBy("timestamp", "desc")
       .limit(50)
       .get();
