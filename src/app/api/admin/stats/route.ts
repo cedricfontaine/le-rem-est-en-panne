@@ -35,7 +35,6 @@ function hashIP(ip: string): string {
 }
 
 // Extract and hash IP address from Cloud Run log entry
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function extractAndHashIPFromLogEntry(entry: any): string | null {
   try {
     let ip: string | null = null;

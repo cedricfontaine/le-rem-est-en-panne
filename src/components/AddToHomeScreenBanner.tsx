@@ -7,41 +7,43 @@ const STORAGE_KEY = "rem-pwa-banner-dismissed";
 
 export default function AddToHomeScreenBanner() {
   const t = useTranslations("pwa");
-  const [visible, setVisible] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(false);
+  const [showBanner, setShowBanner] = useState<boolean | null>(null);
 
   useEffect(() => {
-    // Don't show if already running as installed PWA
+    // Compute once: standalone, dismissed, mobile
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
-    setIsStandalone(standalone);
+    if (standalone) {
+      const timer = setTimeout(() => setShowBanner(false), 0);
+      return () => clearTimeout(timer);
+    }
 
-    if (standalone) return;
-
-    // Don't show if user dismissed the banner
+    let shouldShow = false;
     try {
       const dismissed = localStorage.getItem(STORAGE_KEY);
       if (dismissed) {
         const dismissedAt = parseInt(dismissed, 10);
-        // Show again after 7 days
-        if (Date.now() - dismissedAt < 7 * 24 * 60 * 60 * 1000) return;
+        if (Date.now() - dismissedAt < 7 * 24 * 60 * 60 * 1000) shouldShow = false;
+        else shouldShow = true;
+      } else {
+        shouldShow = true;
       }
     } catch {
-      // localStorage not available
+      shouldShow = true;
     }
 
-    // Only show on mobile
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-    if (!isMobile) return;
+    if (!isMobile) shouldShow = false;
 
-    // Small delay so we don't flash the banner on load
-    const timer = setTimeout(() => setVisible(true), 2000);
+    // Defer setState to avoid synchronous setState in effect (react-hooks/set-state-in-effect)
+    const delay = shouldShow ? 2000 : 0;
+    const timer = setTimeout(() => setShowBanner(shouldShow), delay);
     return () => clearTimeout(timer);
   }, []);
 
   const handleDismiss = () => {
-    setVisible(false);
+    setShowBanner(false);
     try {
       localStorage.setItem(STORAGE_KEY, Date.now().toString());
     } catch {
@@ -49,7 +51,7 @@ export default function AddToHomeScreenBanner() {
     }
   };
 
-  if (!visible || isStandalone) return null;
+  if (showBanner !== true) return null;
 
   const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
   const isAndroid = /Android/i.test(navigator.userAgent);
