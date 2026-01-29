@@ -1,17 +1,14 @@
-# Continuous Integration workflow
+# Continuous Integration workflow (PR only — push to main triggers Deploy)
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
 
 jobs:
-  build:
-    name: Build & Lint
+  validate:
+    name: Lint, Build & Type Check
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -31,25 +28,7 @@ jobs:
       - name: Build application
         run: npm run build
         env:
-          # Dummy values for build (not used at runtime)
           FIREBASE_SERVICE_ACCOUNT: '{"type":"service_account","project_id":"dummy"}'
-
-  typecheck:
-    name: Type Check
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: "25"
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci
 
       - name: Run TypeScript compiler
         run: npx tsc --noEmit
