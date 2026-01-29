@@ -85,6 +85,14 @@ export interface ReportsByType {
   autre: number;
 }
 
+export interface UserReportsOverview {
+  [stationId: string]: {
+    panne: number;
+    retard: number;
+    autre: number;
+  };
+}
+
 export interface StatusResponse {
   status: CurrentStatus;
   activeIncidents: Incident[];
@@ -92,6 +100,7 @@ export interface StatusResponse {
   userReportsCount: number; // Weighted count (for display)
   userReportsRawCount?: number; // Raw count (for threshold decision)
   userReportsByType: ReportsByType;
+  userReportsOverview?: UserReportsOverview; // Grouped by station and type
   recentHistory: Incident[];
 }
 

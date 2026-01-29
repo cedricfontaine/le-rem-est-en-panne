@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import StatusBanner from "@/components/StatusBanner";
 import MaintenanceAlert from "@/components/MaintenanceAlert";
 import SectionsList from "@/components/SectionsList";
@@ -15,6 +15,7 @@ const REFRESH_INTERVAL = 30000; // 30 seconds
 
 export default function HomePage() {
   const t = useTranslations();
+  const locale = useLocale();
   const [data, setData] = useState<StatusResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +127,8 @@ export default function HomePage() {
                 count={data.userReportsCount} 
                 rawCount={data.userReportsRawCount}
                 byType={data.userReportsByType}
+                overview={data.userReportsOverview}
+                locale={locale}
               />
             )}
           </>

@@ -7,6 +7,7 @@ import type {
   StatusResponse,
   GlobalStatus,
   ReportsByType,
+  UserReportsOverview,
 } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -113,9 +114,13 @@ export async function GET() {
     let weightedReportsCount = 0;
     const rawReportsCount = reportsSnap.size; // Count without weight for display threshold
     
+    // Group reports by station and type for overview
+    const reportsByStationAndType: Record<string, Record<string, number>> = {};
+    
     reportsSnap.docs.forEach((doc) => {
       const data = doc.data();
       const type = data.type as "panne" | "retard" | "autre";
+      const stationId = data.stationId || "general";
       const reportTime = data.timestamp?.toDate() || new Date();
       const ageInMinutes = (now.getTime() - reportTime.getTime()) / (1000 * 60);
       
@@ -137,6 +142,14 @@ export async function GET() {
       // For type breakdown, also apply weight
       if (type && userReportsByType.hasOwnProperty(type)) {
         userReportsByType[type] += weight;
+      }
+      
+      // Group by station and type (raw count, not weighted)
+      if (!reportsByStationAndType[stationId]) {
+        reportsByStationAndType[stationId] = { panne: 0, retard: 0, autre: 0 };
+      }
+      if (type && reportsByStationAndType[stationId].hasOwnProperty(type)) {
+        reportsByStationAndType[stationId][type as keyof typeof reportsByStationAndType[string]]++;
       }
     });
     
@@ -234,6 +247,7 @@ export async function GET() {
       userReportsCount,
       userReportsRawCount: rawReportsCount, // Raw count for threshold decision
       userReportsByType,
+      userReportsOverview: reportsByStationAndType as UserReportsOverview,
       recentHistory,
     };
 
