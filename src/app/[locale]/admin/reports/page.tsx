@@ -45,17 +45,22 @@ export default function AdminReportsPage() {
   const [token, setToken] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
+  const [trafficStatsLoading, setTrafficStatsLoading] = useState(false);
+  const [trafficStatsError, setTrafficStatsError] = useState<string | null>(null);
+
   const fetchReports = async (adminToken: string) => {
     try {
       setLoading(true);
       setError(null);
-      
+      setTrafficStats(null);
+      setTrafficStatsError(null);
+
       // Use Authorization header (more secure than query param)
       const headers = {
         Authorization: `Bearer ${adminToken}`,
       };
-      
-      // Fetch user reports
+
+      // Fetch user reports only (traffic stats on demand)
       const reportsResponse = await fetch(`/api/admin/reports?token=${encodeURIComponent(adminToken)}`, {
         headers,
       });
@@ -67,22 +72,38 @@ export default function AdminReportsPage() {
       }
       const reportsJson: ReportsResponse = await reportsResponse.json();
       setData(reportsJson);
-
-      // Fetch traffic stats
-      const statsResponse = await fetch(`/api/admin/stats?token=${encodeURIComponent(adminToken)}`, {
-        headers,
-      });
-      if (statsResponse.ok) {
-        const statsJson: TrafficStats = await statsResponse.json();
-        setTrafficStats(statsJson);
-      } else {
-        console.warn("Failed to fetch traffic stats:", statsResponse.status);
-      }
     } catch (err) {
       console.error("Error fetching reports:", err);
       setError(err instanceof Error ? err.message : "Failed to load reports");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchTrafficStats = async () => {
+    if (!token) return;
+    try {
+      setTrafficStatsLoading(true);
+      setTrafficStatsError(null);
+      const headers = { Authorization: `Bearer ${token}` };
+      const statsResponse = await fetch(`/api/admin/stats?token=${encodeURIComponent(token)}`, {
+        headers,
+      });
+      if (!statsResponse.ok) {
+        if (statsResponse.status === 401) {
+          throw new Error("Token invalide");
+        }
+        if (statsResponse.status === 429) {
+          throw new Error("Trop de requêtes. Réessayez dans une minute.");
+        }
+        throw new Error("Échec du chargement des stats");
+      }
+      const statsJson: TrafficStats = await statsResponse.json();
+      setTrafficStats(statsJson);
+    } catch (err) {
+      setTrafficStatsError(err instanceof Error ? err.message : "Échec du chargement des stats");
+    } finally {
+      setTrafficStatsLoading(false);
     }
   };
 
@@ -219,11 +240,35 @@ export default function AdminReportsPage() {
             </div>
           </div>
 
-          {trafficStats && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">
-                Trafic du Site
-              </h2>
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">
+              Trafic du Site
+            </h2>
+            {!trafficStats ? (
+              <div>
+                <p className="text-sm text-gray-600 mb-4">
+                  Les stats sont calculées à partir des logs Cloud Run. Chargez-les sur demande pour limiter les appels API.
+                </p>
+                <button
+                  type="button"
+                  onClick={fetchTrafficStats}
+                  disabled={trafficStatsLoading}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+                >
+                  {trafficStatsLoading ? (
+                    <>
+                      <span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
+                      Chargement…
+                    </>
+                  ) : (
+                    "Afficher les stats de trafic"
+                  )}
+                </button>
+                {trafficStatsError && (
+                  <p className="mt-3 text-sm text-red-600">{trafficStatsError}</p>
+                )}
+              </div>
+            ) : (
               <div className="space-y-4">
                 <div className="border-b border-gray-200 pb-4">
                   <h3 className="text-sm font-semibold text-gray-700 mb-2">Dernière heure</h3>
@@ -259,9 +304,17 @@ export default function AdminReportsPage() {
                     </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={fetchTrafficStats}
+                  disabled={trafficStatsLoading}
+                  className="text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+                >
+                  {trafficStatsLoading ? "Chargement…" : "Actualiser les stats"}
+                </button>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
