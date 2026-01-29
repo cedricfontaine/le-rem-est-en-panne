@@ -89,7 +89,8 @@ export interface StatusResponse {
   status: CurrentStatus;
   activeIncidents: Incident[];
   activeMaintenances: Maintenance[];
-  userReportsCount: number;
+  userReportsCount: number; // Weighted count (for display)
+  userReportsRawCount?: number; // Raw count (for threshold decision)
   userReportsByType: ReportsByType;
   recentHistory: Incident[];
 }

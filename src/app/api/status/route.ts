@@ -111,6 +111,7 @@ export async function GET() {
 
     const userReportsByType = { panne: 0, retard: 0, autre: 0 };
     let weightedReportsCount = 0;
+    const rawReportsCount = reportsSnap.size; // Count without weight for display threshold
     
     reportsSnap.docs.forEach((doc) => {
       const data = doc.data();
@@ -231,6 +232,7 @@ export async function GET() {
       activeIncidents,
       activeMaintenances,
       userReportsCount,
+      userReportsRawCount: rawReportsCount, // Raw count for threshold decision
       userReportsByType,
       recentHistory,
     };

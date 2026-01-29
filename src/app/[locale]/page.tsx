@@ -124,6 +124,7 @@ export default function HomePage() {
             {data && (
               <UserReportsCount 
                 count={data.userReportsCount} 
+                rawCount={data.userReportsRawCount}
                 byType={data.userReportsByType}
               />
             )}

@@ -9,15 +9,19 @@ interface ReportsByType {
 }
 
 interface UserReportsCountProps {
-  count: number;
+  count: number; // Weighted count (for display)
+  rawCount?: number; // Raw count (for threshold decision)
   byType?: ReportsByType;
 }
 
-export default function UserReportsCount({ count, byType }: UserReportsCountProps) {
+export default function UserReportsCount({ count, rawCount, byType }: UserReportsCountProps) {
   const t = useTranslations("community");
 
-  // Only show if at least 3 reports
-  if (count < 3) {
+  // Use raw count for threshold decision, but display weighted count
+  const thresholdCount = rawCount !== undefined ? rawCount : count;
+  
+  // Only show if at least 3 reports (based on raw count)
+  if (thresholdCount < 3) {
     return null;
   }
 
