@@ -559,6 +559,25 @@ Le site sera disponible sur http://localhost:3000/fr
 
 ---
 
+## Vue rapide sur mobile (PWA)
+
+Le site est configuré comme **Progressive Web App** pour que les utilisateurs puissent l’ajouter à l’écran d’accueil (Android et iPhone) et avoir une vue rapide du statut REM.
+
+- **Android** : menu (⋮) → « Ajouter à l’écran d’accueil »
+- **iPhone** : Partager → « Sur l’écran d’accueil »
+
+Un bandeau en bas de page invite les visiteurs mobiles à ajouter le site ; il peut être fermé et ne réapparaît pas pendant 7 jours.
+
+### Icônes (optionnel)
+
+Pour une meilleure apparence sur l’écran d’accueil, ajoutez dans `public/` :
+- `icon-192.png` (192×192 px)
+- `icon-512.png` (512×512 px)
+
+Sans ces fichiers, le favicon est utilisé et l’ajout à l’écran d’accueil fonctionne quand même.
+
+---
+
 ## Support
 
 Pour toute question ou problème:

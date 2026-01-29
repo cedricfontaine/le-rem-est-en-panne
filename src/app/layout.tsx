@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description:
     "Vérifiez en temps réel si le REM (Réseau express métropolitain) de Montréal est en panne ou en maintenance.",
   icons: {
-    icon: "/favicon.ico",
+    icon: { url: "/favicon.png", type: "image/png", sizes: "32x32" },
   },
 };
 

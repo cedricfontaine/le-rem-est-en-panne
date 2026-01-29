@@ -2,6 +2,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
+import AddToHomeScreenBanner from "@/components/AddToHomeScreenBanner";
 import type { Metadata } from "next";
 
 type Props = {
@@ -64,11 +65,17 @@ export default async function LocaleLayout({ children, params }: Props) {
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
         <meta name="theme-color" content="#00A651" />
+        <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/icon-192.png" />
+        {/* PWA: iOS Add to Home Screen */}
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="REM Status" />
       </head>
       <body className="bg-gray-50 text-gray-900 min-h-screen antialiased">
         <NextIntlClientProvider messages={messages}>
           {children}
+          <AddToHomeScreenBanner />
         </NextIntlClientProvider>
       </body>
     </html>

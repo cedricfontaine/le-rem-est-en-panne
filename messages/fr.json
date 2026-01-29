@@ -75,5 +75,12 @@
   "footer": {
     "disclaimer": "Ce site n'est pas affilié au REM ou à CDPQ Infra.",
     "data": "Données basées sur les alertes SMS officielles du REM."
+  },
+  "pwa": {
+    "addToHomeScreen": "Ajouter à l'écran d'accueil",
+    "installPrompt": "Pour une vue rapide du REM, ajoutez ce site à votre écran d'accueil.",
+    "iosInstructions": "Sur iPhone : touchez le bouton Partager puis « Sur l'écran d'accueil ».",
+    "androidInstructions": "Sur Android : menu (⋮) puis « Ajouter à l'écran d'accueil ».",
+    "dismiss": "Fermer"
   }
 }

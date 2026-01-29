@@ -75,5 +75,12 @@
   "footer": {
     "disclaimer": "This site is not affiliated with REM or CDPQ Infra.",
     "data": "Data based on official REM SMS alerts."
+  },
+  "pwa": {
+    "addToHomeScreen": "Add to Home Screen",
+    "installPrompt": "For a quick REM status check, add this site to your home screen.",
+    "iosInstructions": "On iPhone: tap Share, then « Add to Home Screen ».",
+    "androidInstructions": "On Android: menu (⋮), then « Add to Home Screen ».",
+    "dismiss": "Dismiss"
   }
 }
