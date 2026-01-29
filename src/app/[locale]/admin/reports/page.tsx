@@ -1,0 +1,247 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useTranslations } from "next-intl";
+import { getStationName } from "@/lib/stations";
+import type { Locale } from "@/lib/types";
+
+interface UserReport {
+  id: string;
+  type: "panne" | "retard" | "autre";
+  stationId: string | null;
+  timestamp: string;
+  ipHash: string;
+  expiresAt: string | null;
+}
+
+interface ReportsResponse {
+  total: number;
+  byType: {
+    panne: number;
+    retard: number;
+    autre: number;
+  };
+  reports: UserReport[];
+}
+
+export default function AdminReportsPage() {
+  const t = useTranslations();
+  const [data, setData] = useState<ReportsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [token, setToken] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+
+  const fetchReports = async (adminToken: string) => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await fetch(`/api/admin/reports?token=${encodeURIComponent(adminToken)}`);
+      if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error("Token invalide");
+        }
+        throw new Error("Failed to fetch reports");
+      }
+      const json: ReportsResponse = await response.json();
+      setData(json);
+    } catch (err) {
+      console.error("Error fetching reports:", err);
+      setError(err instanceof Error ? err.message : "Failed to load reports");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
+    fetchReports(token);
+  };
+
+  const formatDate = (isoString: string) => {
+    const date = new Date(isoString);
+    return new Intl.DateTimeFormat("fr-CA", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }).format(date);
+  };
+
+  const getTypeLabel = (type: string) => {
+    const labels: Record<string, string> = {
+      panne: "Panne complète",
+      retard: "Retard important",
+      autre: "Autre problème",
+    };
+    return labels[type] || type;
+  };
+
+  const getTypeColor = (type: string) => {
+    const colors: Record<string, string> = {
+      panne: "bg-red-100 text-red-800",
+      retard: "bg-amber-100 text-amber-800",
+      autre: "bg-gray-100 text-gray-800",
+    };
+    return colors[type] || "bg-gray-100 text-gray-800";
+  };
+
+  if (!submitted) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-xl shadow-lg p-8 max-w-md w-full">
+          <h1 className="text-2xl font-bold text-gray-900 mb-4">
+            Accès Admin - Rapports Utilisateurs
+          </h1>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="token" className="block text-sm font-medium text-gray-700 mb-2">
+                Token d'accès
+              </label>
+              <input
+                id="token"
+                type="password"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                placeholder="Entrez le token admin"
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full bg-emerald-600 text-white py-2 px-4 rounded-lg hover:bg-emerald-700 font-medium"
+            >
+              Accéder
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Chargement des rapports...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+        <div className="bg-red-50 border border-red-200 rounded-xl p-8 max-w-md w-full text-center">
+          <div className="text-red-600 text-4xl mb-4">⚠️</div>
+          <p className="text-red-800 font-medium mb-4">{error}</p>
+          <button
+            onClick={() => {
+              setSubmitted(false);
+              setToken("");
+              setError(null);
+            }}
+            className="text-red-600 hover:text-red-800 underline"
+          >
+            Réessayer
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return null;
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 py-8">
+      <div className="max-w-6xl mx-auto px-4">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">
+            Rapports Utilisateurs - 24 dernières heures
+          </h1>
+          <div className="flex gap-6 mt-4">
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-600">Total:</span>
+              <span className="text-2xl font-bold text-gray-900">{data.total}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-600">🚫 Panne:</span>
+              <span className="text-xl font-semibold text-red-600">{data.byType.panne}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-600">⏱️ Retard:</span>
+              <span className="text-xl font-semibold text-amber-600">{data.byType.retard}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-600">❓ Autre:</span>
+              <span className="text-xl font-semibold text-gray-600">{data.byType.autre}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 border-b border-gray-200">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    Date/Heure
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    Type
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    Station
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    IP Hash
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {data.reports.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-gray-500">
+                      Aucun rapport dans les dernières 24 heures
+                    </td>
+                  </tr>
+                ) : (
+                  data.reports.map((report) => (
+                    <tr key={report.id} className="hover:bg-gray-50">
+                      <td className="px-4 py-3 text-sm text-gray-900">
+                        {formatDate(report.timestamp)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getTypeColor(
+                            report.type
+                          )}`}
+                        >
+                          {getTypeLabel(report.type)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-600">
+                        {report.stationId
+                          ? getStationName(report.stationId, "fr" as Locale)
+                          : "Non spécifiée"}
+                      </td>
+                      <td className="px-4 py-3 text-sm font-mono text-gray-500">
+                        {report.ipHash}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
