@@ -71,14 +71,7 @@ export default function UserReportsCount({
             <p className="font-semibold text-amber-900">
               {rawCount !== undefined ? rawCount : count} signalements
             </p>
-            <p className="text-xs text-amber-700">
-              dans la dernière heure
-              {rawCount !== undefined && rawCount !== count && (
-                <span className="ml-1 text-amber-600">
-                  (pondéré: {count})
-                </span>
-              )}
-            </p>
+            <p className="text-xs text-amber-700">dans la dernière heure</p>
           </div>
         </div>
         

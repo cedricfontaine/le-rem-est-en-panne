@@ -110,8 +110,7 @@ export async function GET() {
       .where("timestamp", ">=", oneHourAgo)
       .get();
 
-    const userReportsByType = { panne: 0, retard: 0, autre: 0 };
-    let weightedReportsCount = 0;
+    const userReportsByType = { panne: 0, retard: 0, autre: 0 }; // Raw count by type (for display)
     const rawReportsCount = reportsSnap.size; // Count without weight for display threshold
     
     // Group reports by station and type for overview
@@ -121,27 +120,10 @@ export async function GET() {
       const data = doc.data();
       const type = data.type as "panne" | "retard" | "autre";
       const stationId = data.stationId || "general";
-      const reportTime = data.timestamp?.toDate() || new Date();
-      const ageInMinutes = (now.getTime() - reportTime.getTime()) / (1000 * 60);
       
-      // Calculate weight based on age
-      // 0-5 min: 100%, 5-15 min: 75%, 15-30 min: 50%, 30-60 min: 25%
-      let weight = 0;
-      if (ageInMinutes <= 5) {
-        weight = 1.0;
-      } else if (ageInMinutes <= 15) {
-        weight = 0.75;
-      } else if (ageInMinutes <= 30) {
-        weight = 0.5;
-      } else if (ageInMinutes <= 60) {
-        weight = 0.25;
-      }
-      
-      weightedReportsCount += weight;
-      
-      // For type breakdown, also apply weight
+      // Count by type (raw count, not weighted)
       if (type && userReportsByType.hasOwnProperty(type)) {
-        userReportsByType[type] += weight;
+        userReportsByType[type as keyof typeof userReportsByType]++;
       }
       
       // Group by station and type (raw count, not weighted)
@@ -152,12 +134,6 @@ export async function GET() {
         reportsByStationAndType[stationId][type as keyof typeof reportsByStationAndType[string]]++;
       }
     });
-    
-    // Round the weighted counts
-    const userReportsCount = Math.round(weightedReportsCount);
-    userReportsByType.panne = Math.round(userReportsByType.panne);
-    userReportsByType.retard = Math.round(userReportsByType.retard);
-    userReportsByType.autre = Math.round(userReportsByType.autre);
 
     // Get recent history (last 7 days, resolved incidents)
     // Sort by timestamp only for chronological order
@@ -238,15 +214,15 @@ export async function GET() {
     status.activeMaintenancesCount = activeMaintenances.filter(
       (m) => m.isActive
     ).length;
-    status.activeUserReports = userReportsCount;
+    status.activeUserReports = rawReportsCount; // Use raw count for status
 
     const response: StatusResponse = {
       status,
       activeIncidents,
       activeMaintenances,
-      userReportsCount,
+      userReportsCount: rawReportsCount, // Use raw count for display
       userReportsRawCount: rawReportsCount, // Raw count for threshold decision
-      userReportsByType,
+      userReportsByType, // Raw count by type
       userReportsOverview: reportsByStationAndType as UserReportsOverview,
       recentHistory,
     };
