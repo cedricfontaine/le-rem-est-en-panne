@@ -1,21 +1,61 @@
 import { NextResponse } from "next/server";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
+import { createHash } from "crypto";
 
 export const dynamic = "force-dynamic";
 
+// Simple in-memory rate limiting for admin endpoints
+const adminRateLimitMap = new Map<string, number[]>();
+const ADMIN_RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
+const MAX_ADMIN_REQUESTS_PER_WINDOW = 20;
+
+function isAdminRateLimited(identifier: string): boolean {
+  const now = Date.now();
+  const requests = adminRateLimitMap.get(identifier) || [];
+
+  // Filter out old requests
+  const recentRequests = requests.filter(
+    (time) => now - time < ADMIN_RATE_LIMIT_WINDOW
+  );
+
+  if (recentRequests.length >= MAX_ADMIN_REQUESTS_PER_WINDOW) {
+    return true;
+  }
+
+  // Add current request
+  recentRequests.push(now);
+  adminRateLimitMap.set(identifier, recentRequests);
+
+  return false;
+}
+
+function hashIP(ip: string): string {
+  return createHash("sha256").update(ip).digest("hex").substring(0, 16);
+}
+
 export async function GET(request: Request) {
   try {
-    // Simple protection: check for admin token in query params
-    const { searchParams } = new URL(request.url);
-    const token = searchParams.get("token");
+    // Get token from Authorization header (more secure than query param)
+    const authHeader = request.headers.get("authorization");
+    const token = authHeader?.startsWith("Bearer ")
+      ? authHeader.substring(7)
+      : new URL(request.url).searchParams.get("token"); // Fallback to query param for compatibility
     
-    // You can set this as an environment variable for better security
     const adminToken = process.env.ADMIN_TOKEN || "rem-admin-2026";
     
-    if (token !== adminToken) {
+    if (!token || token !== adminToken) {
       return NextResponse.json(
         { error: "Unauthorized" },
         { status: 401 }
+      );
+    }
+
+    // Rate limiting: use token hash as identifier
+    const tokenHash = hashIP(token);
+    if (isAdminRateLimited(tokenHash)) {
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429 }
       );
     }
 

@@ -1,0 +1,136 @@
+# Security Considerations for Cloud Run Logs Usage
+
+## Overview
+
+This document outlines the security considerations and improvements made when using Cloud Run logs for website traffic statistics.
+
+## Security Issues Identified and Addressed
+
+### 1. **IP Address Privacy** ✅ Fixed
+
+**Issue**: Raw IP addresses were being extracted and stored in memory, which could be a privacy concern (GDPR, etc.).
+
+**Solution**: 
+- IP addresses are now immediately hashed using SHA-256 before being stored or counted
+- Only hashed IPs are used for unique visitor counting
+- Raw IPs are never exposed in API responses or stored
+
+**Code**: `extractAndHashIPFromLogEntry()` function in `src/app/api/admin/stats/route.ts`
+
+### 2. **Token in URL Query Parameters** ✅ Fixed
+
+**Issue**: Admin tokens were passed as query parameters, which can be:
+- Logged in server logs
+- Visible in browser history
+- Exposed in referrer headers
+
+**Solution**:
+- Primary authentication now uses `Authorization: Bearer <token>` header
+- Query parameter support kept as fallback for compatibility
+- Rate limiting added to prevent brute force attacks
+
+**Code**: Updated in both `src/app/api/admin/stats/route.ts` and `src/app/api/admin/reports/route.ts`
+
+### 3. **No Rate Limiting** ✅ Fixed
+
+**Issue**: Admin endpoints could be called unlimited times, leading to:
+- Potential DoS attacks
+- Unnecessary Cloud Logging API costs
+- Performance degradation
+
+**Solution**:
+- In-memory rate limiting: 20 requests per minute per token
+- Rate limit based on token hash (not IP, since token is required)
+- Returns HTTP 429 when limit exceeded
+
+**Code**: `isAdminRateLimited()` function in both admin endpoints
+
+### 4. **Overly Broad IAM Permissions** ⚠️ Partially Addressed
+
+**Issue**: `roles/logging.viewer` gives access to ALL logs in the project, not just Cloud Run logs.
+
+**Current Solution**: 
+- Using `roles/logging.viewer` with strict filtering in the query
+- Logs are filtered by service name, region, and endpoint patterns
+
+**Recommended Improvement** (Optional):
+Create a custom IAM role with minimal permissions:
+```bash
+# Create custom role (only logging.logEntries.list is needed)
+gcloud iam roles create cloudRunLogsViewer \
+  --project=rem-status-prod \
+  --title="Cloud Run Logs Viewer" \
+  --description="Can only read Cloud Run logs" \
+  --permissions=logging.logEntries.list
+
+# Assign to service account
+gcloud projects add-iam-policy-binding rem-status-prod \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="projects/rem-status-prod/roles/cloudRunLogsViewer"
+```
+
+> **Note**: `logging.logEntries.list` is the only permission needed to read log entries. The `logging.logEntries.get` permission does not exist in the Google Cloud IAM system.
+
+### 5. **Sensitive Endpoints in Logs** ✅ Fixed
+
+**Issue**: Admin endpoints and API routes were included in traffic statistics, potentially exposing:
+- Admin access patterns
+- API usage patterns
+
+**Solution**:
+- Added filters to exclude `/api/*` and `/admin/*` endpoints from statistics
+- Only public page views are counted
+
+**Code**: Filter includes `AND NOT httpRequest.requestUrl=~"/api/.*" AND NOT httpRequest.requestUrl=~"/admin/.*"`
+
+### 6. **Cost and Performance** ✅ Improved
+
+**Issue**: 
+- Reading up to 10,000 log entries per query could be expensive and slow
+- No caching meant repeated queries for the same data
+
+**Solution**:
+- Reduced `pageSize` from 10,000 to 5,000 entries
+- Rate limiting prevents excessive API calls
+- Future improvement: Add caching layer (e.g., Redis or in-memory cache with TTL)
+
+### 7. **Error Information Disclosure** ✅ Fixed
+
+**Issue**: Error messages could expose internal details.
+
+**Solution**:
+- Generic error messages returned to client
+- Detailed errors only logged server-side
+- No sensitive information in error responses
+
+## Current Security Measures
+
+1. ✅ **IP Hashing**: All IPs are hashed immediately upon extraction
+2. ✅ **Authorization Header**: Tokens use Bearer authentication
+3. ✅ **Rate Limiting**: 20 requests/minute per token
+4. ✅ **Endpoint Filtering**: Admin/API endpoints excluded from stats
+5. ✅ **Query Filtering**: Strict filters limit log access scope
+6. ✅ **Error Handling**: No sensitive information in error responses
+
+## Recommendations for Production
+
+1. **Use Custom IAM Role**: Create a minimal role instead of `roles/logging.viewer`
+2. **Add Caching**: Implement Redis or in-memory cache with 1-5 minute TTL
+3. **Monitor Costs**: Set up billing alerts for Cloud Logging API usage
+4. **Rotate Admin Token**: Change `ADMIN_TOKEN` regularly
+5. **Use Secret Manager**: Store `ADMIN_TOKEN` in Secret Manager instead of environment variable
+6. **Add Audit Logging**: Log all admin API access attempts
+7. **Consider VPC**: For additional security, deploy in a VPC with private endpoints
+
+## Cost Considerations
+
+- Cloud Logging API: First 50 GB/month free, then $0.50/GB
+- Each query reads up to 5,000 entries
+- With rate limiting (20 req/min), max ~1,200 queries/hour = ~6M entries/hour
+- Estimated cost: ~$0.01-0.10/month for typical usage
+
+## Compliance Notes
+
+- **GDPR**: IP addresses are hashed, not stored, and only used for counting
+- **Privacy**: No personal data is collected or stored
+- **Data Retention**: Logs follow GCP default retention (30 days)

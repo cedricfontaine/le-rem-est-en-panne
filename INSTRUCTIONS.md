@@ -86,6 +86,13 @@ gcloud projects add-iam-policy-binding rem-status-prod \
   --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
   --role="roles/datastore.user"
 
+# Donner les permissions pour lire les logs Cloud Run (pour les stats de trafic)
+# Note: roles/logging.viewer donne accès à TOUS les logs du projet.
+# Pour plus de sécurité, vous pourriez créer un rôle custom avec accès limité.
+gcloud projects add-iam-policy-binding rem-status-prod \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="roles/logging.viewer"
+
 # Générer la clé JSON
 gcloud iam service-accounts keys create ./service-account-key.json \
   --iam-account=rem-app@rem-status-prod.iam.gserviceaccount.com

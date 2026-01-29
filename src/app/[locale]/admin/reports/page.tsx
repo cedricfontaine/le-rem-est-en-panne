@@ -25,9 +25,21 @@ interface ReportsResponse {
   reports: UserReport[];
 }
 
+interface TrafficStats {
+  lastHour: {
+    uniqueVisitors: number;
+    totalVisits: number;
+  };
+  last24h: {
+    uniqueVisitors: number;
+    totalVisits: number;
+  };
+}
+
 export default function AdminReportsPage() {
   const t = useTranslations();
   const [data, setData] = useState<ReportsResponse | null>(null);
+  const [trafficStats, setTrafficStats] = useState<TrafficStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [token, setToken] = useState("");
@@ -37,15 +49,35 @@ export default function AdminReportsPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch(`/api/admin/reports?token=${encodeURIComponent(adminToken)}`);
-      if (!response.ok) {
-        if (response.status === 401) {
+      
+      // Use Authorization header (more secure than query param)
+      const headers = {
+        Authorization: `Bearer ${adminToken}`,
+      };
+      
+      // Fetch user reports
+      const reportsResponse = await fetch(`/api/admin/reports?token=${encodeURIComponent(adminToken)}`, {
+        headers,
+      });
+      if (!reportsResponse.ok) {
+        if (reportsResponse.status === 401) {
           throw new Error("Token invalide");
         }
         throw new Error("Failed to fetch reports");
       }
-      const json: ReportsResponse = await response.json();
-      setData(json);
+      const reportsJson: ReportsResponse = await reportsResponse.json();
+      setData(reportsJson);
+
+      // Fetch traffic stats
+      const statsResponse = await fetch(`/api/admin/stats?token=${encodeURIComponent(adminToken)}`, {
+        headers,
+      });
+      if (statsResponse.ok) {
+        const statsJson: TrafficStats = await statsResponse.json();
+        setTrafficStats(statsJson);
+      } else {
+        console.warn("Failed to fetch traffic stats:", statsResponse.status);
+      }
     } catch (err) {
       console.error("Error fetching reports:", err);
       setError(err instanceof Error ? err.message : "Failed to load reports");
@@ -162,28 +194,74 @@ export default function AdminReportsPage() {
   return (
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-6xl mx-auto px-4">
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Rapports Utilisateurs - 24 dernières heures
-          </h1>
-          <div className="flex gap-6 mt-4">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-gray-600">Total:</span>
-              <span className="text-2xl font-bold text-gray-900">{data.total}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-gray-600">🚫 Panne:</span>
-              <span className="text-xl font-semibold text-red-600">{data.byType.panne}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-gray-600">⏱️ Retard:</span>
-              <span className="text-xl font-semibold text-amber-600">{data.byType.retard}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-gray-600">❓ Autre:</span>
-              <span className="text-xl font-semibold text-gray-600">{data.byType.autre}</span>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">
+              Rapports Utilisateurs - 24 dernières heures
+            </h2>
+            <div className="flex gap-6 mt-4">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-600">Total:</span>
+                <span className="text-2xl font-bold text-gray-900">{data.total}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-600">🚫 Panne:</span>
+                <span className="text-xl font-semibold text-red-600">{data.byType.panne}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-600">⏱️ Retard:</span>
+                <span className="text-xl font-semibold text-amber-600">{data.byType.retard}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-600">❓ Autre:</span>
+                <span className="text-xl font-semibold text-gray-600">{data.byType.autre}</span>
+              </div>
             </div>
           </div>
+
+          {trafficStats && (
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+              <h2 className="text-2xl font-bold text-gray-900 mb-4">
+                Trafic du Site
+              </h2>
+              <div className="space-y-4">
+                <div className="border-b border-gray-200 pb-4">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-2">Dernière heure</h3>
+                  <div className="flex gap-6">
+                    <div>
+                      <span className="text-xs text-gray-600">Visiteurs uniques:</span>
+                      <span className="text-xl font-bold text-emerald-600 ml-2">
+                        {trafficStats.lastHour.uniqueVisitors}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-gray-600">Requêtes totales:</span>
+                      <span className="text-xl font-bold text-gray-900 ml-2">
+                        {trafficStats.lastHour.totalVisits}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-700 mb-2">24 dernières heures</h3>
+                  <div className="flex gap-6">
+                    <div>
+                      <span className="text-xs text-gray-600">Visiteurs uniques:</span>
+                      <span className="text-xl font-bold text-emerald-600 ml-2">
+                        {trafficStats.last24h.uniqueVisitors}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-gray-600">Requêtes totales:</span>
+                      <span className="text-xl font-bold text-gray-900 ml-2">
+                        {trafficStats.last24h.totalVisits}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
