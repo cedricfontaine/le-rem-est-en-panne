@@ -16,8 +16,8 @@ interface UserReportsCountProps {
 export default function UserReportsCount({ count, byType }: UserReportsCountProps) {
   const t = useTranslations("community");
 
-  // Only show if at least 5 reports
-  if (count < 5) {
+  // Only show if at least 3 reports
+  if (count < 3) {
     return null;
   }
 
