@@ -9,7 +9,7 @@ import IncidentList from "@/components/IncidentList";
 import ReportButton from "@/components/ReportButton";
 import UserReportsCount from "@/components/UserReportsCount";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
-import type { StatusResponse, GlobalStatus } from "@/lib/types";
+import type { StatusResponse, GlobalStatus, Locale } from "@/lib/types";
 
 const REFRESH_INTERVAL = 30000; // 30 seconds
 
@@ -128,7 +128,7 @@ export default function HomePage() {
                 rawCount={data.userReportsRawCount}
                 byType={data.userReportsByType}
                 overview={data.userReportsOverview}
-                locale={locale}
+                locale={locale as Locale}
               />
             )}
           </>
