@@ -39,8 +39,14 @@ function extractAndHashIPFromLogEntry(entry: any): string | null {
   try {
     let ip: string | null = null;
     
-    // Cloud Run logs have the IP in httpRequest.remoteIp
-    if (entry.httpRequest?.remoteIp) {
+    // Cloud Run logs structure: entry.metadata.httpRequest or entry.data.httpRequest
+    // Try metadata first (most common in Cloud Run)
+    if (entry.metadata?.httpRequest?.remoteIp) {
+      ip = entry.metadata.httpRequest.remoteIp;
+    } else if (entry.data?.httpRequest?.remoteIp) {
+      ip = entry.data.httpRequest.remoteIp;
+    } else if (entry.httpRequest?.remoteIp) {
+      // Fallback: direct property
       ip = entry.httpRequest.remoteIp;
     } else if (entry.jsonPayload?.remoteIp) {
       ip = entry.jsonPayload.remoteIp;
@@ -55,7 +61,8 @@ function extractAndHashIPFromLogEntry(entry: any): string | null {
 
     // Hash the IP immediately for privacy
     return ip ? hashIP(ip) : null;
-  } catch {
+  } catch (error) {
+    console.warn("Error extracting IP from log entry:", error);
     return null;
   }
 }
@@ -123,9 +130,10 @@ export async function GET(request: Request) {
       AND timestamp>="${oneHourAgoStr}"
       AND httpRequest.status>=200
       AND httpRequest.status<400
-      AND NOT httpRequest.requestUrl=~"/api/.*"
-      AND NOT httpRequest.requestUrl=~"/admin/.*"
     `.replace(/\s+/g, " ").trim();
+
+    console.log("Querying logs with filter:", filterLastHour);
+    console.log("Service name:", serviceName, "Region:", region);
 
     const [entriesLastHour] = await logging.getEntries({
       filter: filterLastHour,
@@ -133,17 +141,35 @@ export async function GET(request: Request) {
       orderBy: "timestamp desc",
     });
 
+    console.log(`Found ${entriesLastHour.length} log entries for last hour`);
+
     // Extract unique hashed IPs and count requests for last hour
     const hashedIPsLastHour = new Set<string>();
     let totalRequestsLastHour = 0;
+    let entriesWithIP = 0;
+    let entriesExcluded = 0;
 
     for (const entry of entriesLastHour) {
+      // Exclude admin and API endpoints
+      // Check both metadata and data structures
+      const requestUrl = entry.metadata?.httpRequest?.requestUrl || 
+                        entry.data?.httpRequest?.requestUrl || 
+                        entry.httpRequest?.requestUrl || 
+                        "";
+      if (requestUrl.includes("/api/") || requestUrl.includes("/admin/")) {
+        entriesExcluded++;
+        continue;
+      }
+
       const hashedIP = extractAndHashIPFromLogEntry(entry);
       if (hashedIP) {
         hashedIPsLastHour.add(hashedIP);
         totalRequestsLastHour++;
+        entriesWithIP++;
       }
     }
+
+    console.log(`Last hour: ${totalRequestsLastHour} requests, ${hashedIPsLastHour.size} unique visitors, ${entriesExcluded} excluded`);
 
     // Query logs for last 24 hours
     // Exclude admin endpoints and API routes for privacy
@@ -156,9 +182,9 @@ export async function GET(request: Request) {
       AND timestamp>="${twentyFourHoursAgoStr}"
       AND httpRequest.status>=200
       AND httpRequest.status<400
-      AND NOT httpRequest.requestUrl=~"/api/.*"
-      AND NOT httpRequest.requestUrl=~"/admin/.*"
     `.replace(/\s+/g, " ").trim();
+
+    console.log("Querying logs for last 24h with filter:", filterLast24h);
 
     const [entriesLast24h] = await logging.getEntries({
       filter: filterLast24h,
@@ -166,17 +192,35 @@ export async function GET(request: Request) {
       orderBy: "timestamp desc",
     });
 
+    console.log(`Found ${entriesLast24h.length} log entries for last 24h`);
+
     // Extract unique hashed IPs and count requests for last 24h
     const hashedIPsLast24h = new Set<string>();
     let totalRequestsLast24h = 0;
+    let entriesWithIP24h = 0;
+    let entriesExcluded24h = 0;
 
     for (const entry of entriesLast24h) {
+      // Exclude admin and API endpoints
+      // Check both metadata and data structures
+      const requestUrl = entry.metadata?.httpRequest?.requestUrl || 
+                        entry.data?.httpRequest?.requestUrl || 
+                        entry.httpRequest?.requestUrl || 
+                        "";
+      if (requestUrl.includes("/api/") || requestUrl.includes("/admin/")) {
+        entriesExcluded24h++;
+        continue;
+      }
+
       const hashedIP = extractAndHashIPFromLogEntry(entry);
       if (hashedIP) {
         hashedIPsLast24h.add(hashedIP);
         totalRequestsLast24h++;
+        entriesWithIP24h++;
       }
     }
+
+    console.log(`Last 24h: ${totalRequestsLast24h} requests, ${hashedIPsLast24h.size} unique visitors, ${entriesExcluded24h} excluded`);
 
     return NextResponse.json({
       lastHour: {
@@ -186,6 +230,15 @@ export async function GET(request: Request) {
       last24h: {
         uniqueVisitors: hashedIPsLast24h.size,
         totalVisits: totalRequestsLast24h,
+      },
+      // Debug info (remove in production)
+      _debug: {
+        entriesFoundLastHour: entriesLastHour.length,
+        entriesFoundLast24h: entriesLast24h.length,
+        entriesWithIPLastHour: entriesWithIP,
+        entriesExcludedLastHour: entriesExcluded,
+        entriesWithIPLast24h: entriesWithIP24h,
+        entriesExcludedLast24h: entriesExcluded24h,
       },
     });
   } catch (error) {
