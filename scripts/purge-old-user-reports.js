@@ -43,11 +43,11 @@ async function purgeOldReports() {
     console.log(`📋 Found ${oldReports.size} old reports to delete:\n`);
 
     // Delete in batches (Firestore limit: 500 per batch)
-    const batch = db.batch();
+    let batch = db.batch();
     let count = 0;
     let deleted = 0;
 
-    oldReports.docs.forEach((doc) => {
+    for (const doc of oldReports.docs) {
       const data = doc.data();
       const timestamp = data.timestamp?.toDate() || new Date();
       const ageHours = (Date.now() - timestamp.getTime()) / (1000 * 60 * 60);
@@ -62,9 +62,10 @@ async function purgeOldReports() {
       if (count >= 500) {
         console.log(`\n  Committing batch of ${count} deletions...`);
         await batch.commit();
+        batch = db.batch(); // Create new batch
         count = 0;
       }
-    });
+    }
 
     // Commit remaining deletions
     if (count > 0) {
