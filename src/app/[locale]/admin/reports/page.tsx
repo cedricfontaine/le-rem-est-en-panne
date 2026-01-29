@@ -98,7 +98,7 @@ export default function AdminReportsPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="token" className="block text-sm font-medium text-gray-700 mb-2">
-                Token d'accès
+                Token d&apos;accès
               </label>
               <input
                 id="token"
