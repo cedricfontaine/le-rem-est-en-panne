@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { validateRequest } from "twilio";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { parseSMS } from "@/lib/sms-parser";
+import { normalizeMessageForDedup } from "@/lib/format";
 import { FieldValue } from "firebase-admin/firestore";
 import type { GlobalStatus } from "@/lib/types";
 
@@ -99,6 +100,11 @@ export async function POST(request: NextRequest) {
     }
     
     const db = getDb();
+    const now = new Date();
+    const lowerMessage = smsBody.toLowerCase();
+
+    // Check for "reprise graduelle" - resolves panne but creates perturbation
+    const isRepriseGraduelle = lowerMessage.includes("reprise graduelle");
 
     if (parsed.type === "reprise") {
       // Mark active incidents as resolved
@@ -108,7 +114,6 @@ export async function POST(request: NextRequest) {
         .get();
 
       const batch = db.batch();
-      const now = new Date();
 
       activeIncidents.docs.forEach((doc) => {
         batch.update(doc.ref, {
@@ -117,41 +122,85 @@ export async function POST(request: NextRequest) {
         });
       });
 
-      // Also create a record of the resolution message
-      const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
-      batch.set(incidentRef, {
-        rawMessage: smsBody,
-        type: "reprise",
-        affectedSections: parsed.affectedSections,
-        affectedStations: parsed.affectedStations,
-        description: parsed.description,
-        timestamp: now,
-        resolvedAt: now,
-        isActive: false,
-        source: "twilio",
-      });
+      if (isRepriseGraduelle) {
+        // "Reprise graduelle" = service resuming gradually
+        // Resolve panne incidents, but create an active perturbation
+        const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+        batch.set(incidentRef, {
+          rawMessage: smsBody,
+          type: "perturbation",  // Create as perturbation, not reprise
+          affectedSections: parsed.affectedSections,
+          affectedStations: parsed.affectedStations,
+          description: parsed.description,
+          timestamp: now,
+          resolvedAt: null,
+          isActive: true,  // Active perturbation
+          source: "twilio",
+        });
+      } else {
+        // Normal reprise - create inactive record
+        const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+        batch.set(incidentRef, {
+          rawMessage: smsBody,
+          type: "reprise",
+          affectedSections: parsed.affectedSections,
+          affectedStations: parsed.affectedStations,
+          description: parsed.description,
+          timestamp: now,
+          resolvedAt: now,
+          isActive: false,
+          source: "twilio",
+        });
+      }
 
       await batch.commit();
 
       // Update global status
       await updateGlobalStatus(db);
     } else {
-      // Create new incident
-      const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
-      await incidentRef.set({
-        rawMessage: smsBody,
-        type: parsed.type,
-        affectedSections: parsed.affectedSections,
-        affectedStations: parsed.affectedStations,
-        description: parsed.description,
-        timestamp: new Date(),
-        resolvedAt: null,
-        isActive: true,
-        source: "twilio",
+      // Check for duplicates before creating new incident
+      // Look for similar messages in the last 30 minutes
+      const thirtyMinutesAgo = new Date(now.getTime() - 30 * 60 * 1000);
+      const normalizedMessage = normalizeMessageForDedup(smsBody);
+      
+      const recentIncidents = await db
+        .collection(COLLECTIONS.INCIDENTS)
+        .where("timestamp", ">=", thirtyMinutesAgo)
+        .where("source", "==", "twilio")
+        .get();
+
+      const isDuplicate = recentIncidents.docs.some((doc) => {
+        const existingMessage = doc.data().rawMessage || "";
+        const normalizedExisting = normalizeMessageForDedup(existingMessage);
+        // Consider duplicate if normalized messages are very similar (same or almost same)
+        return normalizedExisting === normalizedMessage ||
+               (normalizedMessage.length > 20 && 
+                normalizedExisting.includes(normalizedMessage.substring(0, 50)) &&
+                normalizedMessage.includes(normalizedExisting.substring(0, 50)));
       });
 
-      // Update global status
-      await updateGlobalStatus(db);
+      if (isDuplicate) {
+        console.log("Duplicate message detected, skipping incident creation");
+        // Still update status in case other incidents changed
+        await updateGlobalStatus(db);
+      } else {
+        // Create new incident
+        const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+        await incidentRef.set({
+          rawMessage: smsBody,
+          type: parsed.type,
+          affectedSections: parsed.affectedSections,
+          affectedStations: parsed.affectedStations,
+          description: parsed.description,
+          timestamp: now,
+          resolvedAt: null,
+          isActive: true,
+          source: "twilio",
+        });
+
+        // Update global status
+        await updateGlobalStatus(db);
+      }
     }
 
     // Return TwiML response (empty, no reply needed)

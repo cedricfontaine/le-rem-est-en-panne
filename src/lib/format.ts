@@ -8,3 +8,16 @@ export function stripUnsubscribeSuffix(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/**
+ * Normalize message for duplicate detection (remove accents, lowercase, strip unsubscribe)
+ */
+export function normalizeMessageForDedup(text: string): string {
+  if (!text || typeof text !== "string") return text;
+  return stripUnsubscribeSuffix(text)
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
