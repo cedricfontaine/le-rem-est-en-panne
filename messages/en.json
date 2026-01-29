@@ -51,7 +51,14 @@
   "community": {
     "title": "Community reports",
     "count": "{count, plural, =0 {No reports} one {# person reported a problem} other {# people reported a problem}} in the last hour",
-    "recentReports": "Recent reports"
+    "recentReports": "Recent reports",
+    "reports": "reports",
+    "lastHour": "in the last hour",
+    "details": "Details",
+    "general": "General",
+    "panne": "Outage",
+    "retard": "Delay",
+    "autre": "Other"
   },
   "history": {
     "title": "Last 7 days history",

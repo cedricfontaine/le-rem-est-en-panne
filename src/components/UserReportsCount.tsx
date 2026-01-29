@@ -40,15 +40,15 @@ export default function UserReportsCount({
   if (overview) {
     for (const [stationId, types] of Object.entries(overview)) {
       const stationName = stationId === "general" 
-        ? "Général" 
+        ? t("general")
         : getStationName(stationId, locale);
       
       for (const [type, typeCount] of Object.entries(types)) {
         if (typeCount > 0) {
           const typeLabels: Record<string, string> = {
-            panne: "Panne",
-            retard: "Retard",
-            autre: "Autre",
+            panne: t("panne"),
+            retard: t("retard"),
+            autre: t("autre"),
           };
           overviewItems.push({
             station: stationName,
@@ -69,9 +69,9 @@ export default function UserReportsCount({
           </div>
           <div>
             <p className="font-semibold text-amber-900">
-              {rawCount !== undefined ? rawCount : count} signalements
+              {rawCount !== undefined ? rawCount : count} {t("reports")}
             </p>
-            <p className="text-xs text-amber-700">dans la dernière heure</p>
+            <p className="text-xs text-amber-700">{t("lastHour")}</p>
           </div>
         </div>
         
@@ -94,7 +94,7 @@ export default function UserReportsCount({
       {/* Overview by station and type */}
       {overviewItems.length > 0 && (
         <div className="mt-3 pt-3 border-t border-amber-200">
-          <p className="text-xs font-medium text-amber-800 mb-2">Détails :</p>
+          <p className="text-xs font-medium text-amber-800 mb-2">{t("details")}:</p>
           <div className="flex flex-wrap gap-2">
             {overviewItems.map((item, idx) => (
               <span

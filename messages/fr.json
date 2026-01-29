@@ -51,7 +51,14 @@
   "community": {
     "title": "Signalements de la communauté",
     "count": "{count, plural, =0 {Aucun signalement} one {# personne a signalé un problème} other {# personnes ont signalé un problème}} dans la dernière heure",
-    "recentReports": "Signalements récents"
+    "recentReports": "Signalements récents",
+    "reports": "signalements",
+    "lastHour": "dans la dernière heure",
+    "details": "Détails",
+    "general": "Général",
+    "panne": "Panne",
+    "retard": "Retard",
+    "autre": "Autre"
   },
   "history": {
     "title": "Historique des 7 derniers jours",
