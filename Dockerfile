@@ -11,6 +11,10 @@ RUN npm install --omit=dev
 FROM node:25-alpine AS builder
 WORKDIR /app
 
+# Build argument for commit SHA
+ARG BUILD_COMMIT_SHA=unknown
+ARG BUILD_TIME=unknown
+
 # Copy all dependencies (including dev for build)
 COPY package.json ./
 RUN npm install
@@ -21,6 +25,8 @@ COPY . .
 # Set environment for build
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+ENV NEXT_PUBLIC_COMMIT_SHA=${BUILD_COMMIT_SHA}
+ENV NEXT_PUBLIC_BUILD_TIME=${BUILD_TIME}
 
 # Build the application
 RUN npm run build

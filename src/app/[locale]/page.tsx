@@ -9,6 +9,7 @@ import IncidentList from "@/components/IncidentList";
 import ReportButton from "@/components/ReportButton";
 import UserReportsCount from "@/components/UserReportsCount";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import BuildInfo from "@/components/BuildInfo";
 import type { StatusResponse, GlobalStatus, Locale } from "@/lib/types";
 
 const REFRESH_INTERVAL = 30000; // 30 seconds
@@ -176,6 +177,7 @@ export default function HomePage() {
                 rem.info →
               </a>
             </p>
+            <BuildInfo />
           </div>
         </div>
       </footer>

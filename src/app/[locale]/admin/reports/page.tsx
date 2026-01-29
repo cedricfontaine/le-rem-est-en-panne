@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { getStationName } from "@/lib/stations";
+import BuildInfo from "@/components/BuildInfo";
 import type { Locale } from "@/lib/types";
 
 interface UserReport {
@@ -241,6 +242,8 @@ export default function AdminReportsPage() {
             </table>
           </div>
         </div>
+        
+        <BuildInfo />
       </div>
     </div>
   );
