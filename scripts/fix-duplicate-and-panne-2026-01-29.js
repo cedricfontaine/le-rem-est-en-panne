@@ -97,18 +97,17 @@ async function run() {
       console.log(`  - ${inc.id}: ${inc.timestamp?.toISOString()}`);
       console.log(`    Message: ${(inc.data.rawMessage || "").substring(0, 80)}...`);
 
-      // Option 1: Mark as resolved and create a perturbation
-      // Option 2: Convert directly to perturbation
-      // We'll do Option 2: convert to perturbation and mark as resolved (since "Reprise graduelle" happened)
+      // Mark as resolved but keep type "panne" in history
+      // The global status will automatically switch to "perturbation" since there are no more active panne incidents
       const now = admin.firestore.Timestamp.now();
       
       await db.collection("incidents").doc(inc.id).update({
-        type: "perturbation",
         isActive: false,
         resolvedAt: now,
+        // Keep type: "panne" for historical accuracy
       });
 
-      console.log(`  ✅ Converted to perturbation and marked as resolved`);
+      console.log(`  ✅ Marked as resolved (kept type "panne" for history)`);
     }
   } else {
     console.log("⚠️  No active 'panne' incidents found to convert\n");
