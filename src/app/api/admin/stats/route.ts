@@ -39,7 +39,7 @@ function extractAndHashIPFromLogEntry(entry: any): string | null {
   try {
     let ip: string | null = null;
     
-    // Cloud Run logs structure: entry.metadata.httpRequest or entry.data.httpRequest
+    // Cloud Run logs structure: entry.metadata.httpRequest (confirmed by test script)
     // Try metadata first (most common in Cloud Run)
     if (entry.metadata?.httpRequest?.remoteIp) {
       ip = entry.metadata.httpRequest.remoteIp;
@@ -150,13 +150,18 @@ export async function GET(request: Request) {
     let entriesExcluded = 0;
 
     for (const entry of entriesLastHour) {
-      // Exclude admin and API endpoints
-      // Check both metadata and data structures
+      // Exclude admin and sensitive API endpoints (but include public APIs like /api/status)
+      // Check metadata structure (Cloud Run logs use metadata.httpRequest)
       const requestUrl = entry.metadata?.httpRequest?.requestUrl || 
                         entry.data?.httpRequest?.requestUrl || 
                         entry.httpRequest?.requestUrl || 
                         "";
-      if (requestUrl.includes("/api/") || requestUrl.includes("/admin/")) {
+      
+      // Exclude only admin endpoints and sensitive APIs, not all /api/* endpoints
+      if (requestUrl.includes("/admin/") || 
+          requestUrl.includes("/api/admin/") || 
+          requestUrl.includes("/api/webhook") ||
+          requestUrl.includes("/api/track")) {
         entriesExcluded++;
         continue;
       }
@@ -201,13 +206,18 @@ export async function GET(request: Request) {
     let entriesExcluded24h = 0;
 
     for (const entry of entriesLast24h) {
-      // Exclude admin and API endpoints
-      // Check both metadata and data structures
+      // Exclude admin and sensitive API endpoints (but include public APIs like /api/status)
+      // Check metadata structure (Cloud Run logs use metadata.httpRequest)
       const requestUrl = entry.metadata?.httpRequest?.requestUrl || 
                         entry.data?.httpRequest?.requestUrl || 
                         entry.httpRequest?.requestUrl || 
                         "";
-      if (requestUrl.includes("/api/") || requestUrl.includes("/admin/")) {
+      
+      // Exclude only admin endpoints and sensitive APIs, not all /api/* endpoints
+      if (requestUrl.includes("/admin/") || 
+          requestUrl.includes("/api/admin/") || 
+          requestUrl.includes("/api/webhook") ||
+          requestUrl.includes("/api/track")) {
         entriesExcluded24h++;
         continue;
       }
