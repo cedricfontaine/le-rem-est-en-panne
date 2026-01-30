@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Le REM est-il en panne?",
+    "title": "Le REM est-il en panne? — Statut en temps réel",
     "description": "Vérifiez en temps réel si le REM (Réseau express métropolitain) de Montréal est en panne ou en maintenance."
   },
   "status": {
@@ -74,7 +74,10 @@
   },
   "footer": {
     "disclaimer": "Ce site n'est pas affilié au REM ou à CDPQ Infra.",
+    "seo": "Le REM est-il en panne ? Statut en temps réel du Réseau express métropolitain de Montréal.",
     "data": "Données basées sur les alertes officielles du REM et les rapports de la communauté.",
+    "community": "Signalez un problème et consultez le statut en temps réel. Les informations sont mises à jour par la communauté.",
+    "cta": "Facilitez vos déplacements avec notre statut en temps réel pour tout le Réseau express métropolitain de Montréal.",
     "contact": "Contact"
   },
   "contact": {

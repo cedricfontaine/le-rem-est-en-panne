@@ -18,8 +18,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   
   const titles = {
-    fr: "Le REM est-il en panne?",
-    en: "Is the REM down?",
+    fr: "Le REM est-il en panne? — Statut en temps réel",
+    en: "Is the REM down? — Real-time status",
   };
   
   const descriptions = {
@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: titles[locale as keyof typeof titles] || titles.fr,
       description: descriptions[locale as keyof typeof descriptions] || descriptions.fr,
       url: "https://le-rem-est-en-panne.ca",
-      siteName: "Le REM est-il en panne?",
+      siteName: "Le REM est-il en panne? — Statut en temps réel",
       locale: locale === "fr" ? "fr_CA" : "en_CA",
       type: "website",
     },

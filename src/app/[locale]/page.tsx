@@ -166,7 +166,10 @@ export default function HomePage() {
         <div className="max-w-3xl mx-auto px-4 py-8">
           <div className="text-center text-sm text-gray-500 space-y-2">
             <p>{t("footer.disclaimer")}</p>
+            <p>{t("footer.seo")}</p>
             <p>{t("footer.data")}</p>
+            <p>{t("footer.community")}</p>
+            <p>{t("footer.cta")}</p>
             <p className="pt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
               <Link
                 href={`/${locale}/contact`}
