@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
 import StatusBanner from "@/components/StatusBanner";
 import MaintenanceAlert from "@/components/MaintenanceAlert";
@@ -166,7 +167,13 @@ export default function HomePage() {
           <div className="text-center text-sm text-gray-500 space-y-2">
             <p>{t("footer.disclaimer")}</p>
             <p>{t("footer.data")}</p>
-            <p className="pt-4">
+            <p className="pt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+              <Link
+                href={`/${locale}/contact`}
+                className="text-emerald-600 hover:text-emerald-800 font-medium"
+              >
+                {t("footer.contact")}
+              </Link>
               <a
                 href="https://rem.info"
                 target="_blank"

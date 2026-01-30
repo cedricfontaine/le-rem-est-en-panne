@@ -103,6 +103,17 @@ gcloud projects add-iam-policy-binding rem-status-prod \
 - Detailed errors only logged server-side
 - No sensitive information in error responses
 
+### 8. **Contact Form Data** ✅ Secured
+
+**Issue**: Contact form submissions (name, email, message) must not be readable by anyone except authorized operators.
+
+**Solution**:
+- **Firestore rules**: Client access is fully disabled (`allow read, write: if false`). All reads/writes go through the Firebase Admin SDK on the server only.
+- **No public API for content**: There is no API that returns contact message content or lists messages. The admin endpoint `/api/admin/contacts` returns only the **count** of messages (for the admin dashboard), never the documents or their fields.
+- **Write-only from public**: The contact form calls `POST /api/contact`, which writes to Firestore; there is no GET or list endpoint for contact messages exposed to the front end or unauthenticated users.
+
+**Result**: Contact form data can only be consulted via the Firebase/Firestore console (or a future, strictly protected admin tool), not via the website or its APIs.
+
 ## Current Security Measures
 
 1. ✅ **IP Hashing**: All IPs are hashed immediately upon extraction
@@ -111,6 +122,7 @@ gcloud projects add-iam-policy-binding rem-status-prod \
 4. ✅ **Endpoint Filtering**: Admin/API endpoints excluded from stats
 5. ✅ **Query Filtering**: Strict filters limit log access scope
 6. ✅ **Error Handling**: No sensitive information in error responses
+7. ✅ **Contact Data**: Form data stored in Firestore; no API exposes message content (admin sees count only)
 
 ## Recommendations for Production
 

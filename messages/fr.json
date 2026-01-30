@@ -74,7 +74,22 @@
   },
   "footer": {
     "disclaimer": "Ce site n'est pas affilié au REM ou à CDPQ Infra.",
-    "data": "Données basées sur les alertes SMS officielles du REM."
+    "data": "Données basées sur les alertes officielles du REM et les rapports de la communauté.",
+    "contact": "Contact"
+  },
+  "contact": {
+    "title": "Contact",
+    "intro": "Une question ou un commentaire sur ce site ? Envoyez-nous un message.",
+    "name": "Nom (optionnel)",
+    "email": "Adresse courriel",
+    "message": "Message",
+    "submit": "Envoyer",
+    "success": "Merci, votre message a bien été envoyé.",
+    "error": "Erreur lors de l'envoi. Réessayez plus tard.",
+    "back": "Retour au statut REM"
+  },
+  "admin": {
+    "contactMessages": "Messages contact"
   },
   "pwa": {
     "addToHomeScreen": "Ajouter à l'écran d'accueil",

@@ -47,6 +47,7 @@ export default function AdminReportsPage() {
 
   const [trafficStatsLoading, setTrafficStatsLoading] = useState(false);
   const [trafficStatsError, setTrafficStatsError] = useState<string | null>(null);
+  const [contactCount, setContactCount] = useState<number | null>(null);
 
   const fetchReports = async (adminToken: string) => {
     try {
@@ -54,16 +55,15 @@ export default function AdminReportsPage() {
       setError(null);
       setTrafficStats(null);
       setTrafficStatsError(null);
+      setContactCount(null);
 
-      // Use Authorization header (more secure than query param)
-      const headers = {
-        Authorization: `Bearer ${adminToken}`,
-      };
+      const headers = { Authorization: `Bearer ${adminToken}` };
 
-      // Fetch user reports only (traffic stats on demand)
-      const reportsResponse = await fetch(`/api/admin/reports?token=${encodeURIComponent(adminToken)}`, {
-        headers,
-      });
+      const [reportsResponse, contactsResponse] = await Promise.all([
+        fetch(`/api/admin/reports?token=${encodeURIComponent(adminToken)}`, { headers }),
+        fetch(`/api/admin/contacts?token=${encodeURIComponent(adminToken)}`, { headers }),
+      ]);
+
       if (!reportsResponse.ok) {
         if (reportsResponse.status === 401) {
           throw new Error("Token invalide");
@@ -72,6 +72,11 @@ export default function AdminReportsPage() {
       }
       const reportsJson: ReportsResponse = await reportsResponse.json();
       setData(reportsJson);
+
+      if (contactsResponse.ok) {
+        const { count } = await contactsResponse.json();
+        setContactCount(count);
+      }
     } catch (err) {
       console.error("Error fetching reports:", err);
       setError(err instanceof Error ? err.message : "Failed to load reports");
@@ -220,7 +225,7 @@ export default function AdminReportsPage() {
             <h2 className="text-2xl font-bold text-gray-900 mb-4">
               Rapports Utilisateurs - 24 dernières heures
             </h2>
-            <div className="flex gap-6 mt-4">
+            <div className="flex flex-wrap gap-6 mt-4">
               <div className="flex items-center gap-2">
                 <span className="text-sm text-gray-600">Total:</span>
                 <span className="text-2xl font-bold text-gray-900">{data.total}</span>
@@ -238,6 +243,12 @@ export default function AdminReportsPage() {
                 <span className="text-xl font-semibold text-gray-600">{data.byType.autre}</span>
               </div>
             </div>
+            {contactCount !== null && (
+              <div className="mt-4 pt-4 border-t border-gray-100">
+                <span className="text-sm text-gray-600">{t("admin.contactMessages")}:</span>
+                <span className="text-xl font-bold text-gray-900 ml-2">{contactCount}</span>
+              </div>
+            )}
           </div>
 
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">

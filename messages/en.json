@@ -74,7 +74,22 @@
   },
   "footer": {
     "disclaimer": "This site is not affiliated with REM or CDPQ Infra.",
-    "data": "Data based on official REM SMS alerts."
+    "data": "Data based on official REM alerts and community reports.",
+    "contact": "Contact"
+  },
+  "contact": {
+    "title": "Contact",
+    "intro": "A question or comment about this site? Send us a message.",
+    "name": "Name (optional)",
+    "email": "Email address",
+    "message": "Message",
+    "submit": "Send",
+    "success": "Thank you, your message has been sent.",
+    "error": "Error sending. Please try again later.",
+    "back": "Back to REM status"
+  },
+  "admin": {
+    "contactMessages": "Contact messages"
   },
   "pwa": {
     "addToHomeScreen": "Add to Home Screen",

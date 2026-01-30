@@ -49,6 +49,7 @@ export const COLLECTIONS = {
   MAINTENANCES: "maintenances",
   USER_REPORTS: "userReports",
   STATUS: "status",
+  CONTACT_MESSAGES: "contactMessages",
 } as const;
 
 export const STATUS_DOC_ID = "current";
