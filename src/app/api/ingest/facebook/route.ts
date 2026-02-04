@@ -207,17 +207,26 @@ export async function POST(request: NextRequest) {
 
       const textPreview = text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " ");
       const parsed = await parseFacebookPostWithGemini(text, apiKey);
-      const type = VALID_TYPES.includes(parsed.type) ? parsed.type : "autre";
-      const stationId = parsed.stationId ?? null;
 
       console.log(
         "[Facebook ingest] Post externalId=%s Gemini type=%s stationId=%s textPreview=%s",
         externalId,
         parsed.type,
-        stationId ?? "null",
+        parsed.stationId ?? "null",
         textPreview + (text.length > TEXT_PREVIEW_LEN ? "…" : "")
       );
 
+      if (parsed.type === "skip") {
+        skipped++;
+        console.log(
+          "[Facebook ingest] Skipped (not REM train): externalId=%s",
+          externalId
+        );
+        continue;
+      }
+
+      const type = VALID_TYPES.includes(parsed.type) ? parsed.type : "autre";
+      const stationId = parsed.stationId ?? null;
       const expiresAt = new Date(timestamp.getTime() + oneHourMs);
       const ipHash = hashExternalId(externalId);
 
