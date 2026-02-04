@@ -34,19 +34,19 @@ export async function parseFacebookPostWithGemini(
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
 
-    const prompt = `You are a classifier for REM (Réseau express métropolitain) train service reports in Montreal.
+    const prompt = `You are a classifier for REM (Réseau express métropolitain) in Montreal. We ONLY want first-hand USER REPORTS of train service problems. Be very strict.
 
-We ONLY want reports about the REM train/transport network: service outages (panne) or train delays (retard). Ignore everything else.
+Definition of a user report: someone is reporting a problem they are experiencing or just experienced (e.g. "I'm stuck", "train is late", "no service", "we're delayed at X"). It must be a report of an issue, not an announcement, photo, or general post.
 
 Given a social media post text (French or English), extract:
 1. type: one of "panne", "retard", "autre", or "skip".
-   - "panne": full train service interruption / line down.
-   - "retard": train delays or slow service.
-   - "autre": clearly about REM train service but neither panne nor retard (e.g. crowded train, minor incident).
-   - "skip": NOT about REM train service. Use "skip" for: elevators, escalators, heating, air conditioning, building facilities, parking, station construction unrelated to train service, or any topic not about the train/line itself. When in doubt (train vs building/facility), use "skip".
-2. stationId: only if a REM station is clearly mentioned; otherwise null. Must be exactly one of these IDs: ${REM_STATION_IDS}. Use the exact id from this list (e.g. "cote-de-liesse", "deux-montagnes", "gare-centrale").
+   - "panne": user reports full train service interruption / line down (e.g. "le REM est en panne", "plus de service").
+   - "retard": user reports train delays or slow service (e.g. "en retard", "on attend depuis 20 min").
+   - "autre": user clearly reports a REM train/service issue that is neither panne nor retard (e.g. "train bondé", minor incident they experienced). Only if it is clearly a first-hand report.
+   - "skip": NOT a user report of a problem. Use "skip" for: photos, ambiance, "magnifique Lune", "à retenir", official announcements, rappels, schedule changes, fermetures du réseau (as news), elevators, heating, building, parking, or any post that is not someone reporting a service problem they experienced. When in doubt, use "skip".
+2. stationId: ALWAYS extract when a REM station is clearly mentioned in the text, regardless of type. Map station names to exactly one of these IDs: ${REM_STATION_IDS}. Examples: "Pierrefonds-Roxboro" or "Station Pierrefonds-Roxboro" → "roxboro-pierrefonds"; "Gare Centrale" → "gare-centrale"; "Deux-Montagnes" → "deux-montagnes". If no station mentioned, use null.
 
-Reply with a single JSON object only, no markdown, no explanation. Examples: {"type":"retard","stationId":"gare-centrale"} or {"type":"skip","stationId":null}
+Reply with a single JSON object only, no markdown, no explanation. Examples: {"type":"retard","stationId":"gare-centrale"} or {"type":"skip","stationId":"roxboro-pierrefonds"} (skip but station was mentioned)
 
 Post text:
 ${text.substring(0, 2000)}`;
