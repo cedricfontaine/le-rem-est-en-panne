@@ -31,7 +31,12 @@ function getIngestToken(request: NextRequest): string | null {
 function getDefaultDatasetIdFromApifyPayload(body: unknown): string | null {
   if (!body || typeof body !== "object") return null;
   const o = body as Record<string, unknown>;
-  const resource = o.resource ?? o.eventData?.resource;
+  const eventData = o.eventData;
+  const resource =
+    o.resource ??
+    (eventData && typeof eventData === "object" && "resource" in eventData
+      ? (eventData as Record<string, unknown>).resource
+      : undefined);
   if (!resource || typeof resource !== "object") return null;
   const id = (resource as Record<string, unknown>).defaultDatasetId;
   return typeof id === "string" && id.length > 0 ? id : null;
