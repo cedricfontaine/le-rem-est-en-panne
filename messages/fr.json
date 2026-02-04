@@ -4,6 +4,8 @@
     "description": "Vérifiez en temps réel si le REM (Réseau express métropolitain) de Montréal est en panne ou en maintenance."
   },
   "status": {
+    "loadError": "Impossible de charger le statut",
+    "retry": "Réessayer",
     "yes": "OUI",
     "no": "NON",
     "maintenance": "MAINTENANCE",

@@ -141,31 +141,32 @@ export async function GET() {
       }
     });
 
-    // Get recent history (last 7 days, resolved incidents)
-    // Sort by timestamp only for chronological order
+    // Get recent history (last 7 days); filter out "reprise" in memory to avoid composite index
     const historySnap = await db
       .collection(COLLECTIONS.INCIDENTS)
       .where("timestamp", ">=", sevenDaysAgo)
-      .where("type", "!=", "reprise")
       .orderBy("timestamp", "desc")
-      .limit(50)
+      .limit(80)
       .get();
 
-    const recentHistory: Incident[] = historySnap.docs.map((doc) => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        rawMessage: data.rawMessage,
-        type: data.type,
-        affectedSections: data.affectedSections || [],
-        affectedStations: data.affectedStations || [],
-        description: data.description,
-        timestamp: data.timestamp?.toDate() || new Date(),
-        resolvedAt: data.resolvedAt?.toDate() || null,
-        isActive: data.isActive,
-        source: data.source,
-      };
-    });
+    const recentHistory: Incident[] = historySnap.docs
+      .map((doc) => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          rawMessage: data.rawMessage,
+          type: data.type,
+          affectedSections: data.affectedSections || [],
+          affectedStations: data.affectedStations || [],
+          description: data.description,
+          timestamp: data.timestamp?.toDate() || new Date(),
+          resolvedAt: data.resolvedAt?.toDate() || null,
+          isActive: data.isActive,
+          source: data.source,
+        };
+      })
+      .filter((i) => i.type !== "reprise")
+      .slice(0, 50);
 
     // Recalculate global status based on current data
     let globalStatus: GlobalStatus = "ok";

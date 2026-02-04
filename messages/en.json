@@ -4,6 +4,8 @@
     "description": "Check in real-time if the REM (Réseau express métropolitain) in Montreal is down or under maintenance."
   },
   "status": {
+    "loadError": "Failed to load status",
+    "retry": "Try again",
     "yes": "YES",
     "no": "NO",
     "maintenance": "MAINTENANCE",

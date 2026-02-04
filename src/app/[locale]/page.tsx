@@ -22,6 +22,7 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
 
   const fetchStatus = useCallback(async () => {
+    setError(null);
     try {
       const response = await fetch("/api/status");
       if (!response.ok) {
@@ -52,11 +53,11 @@ export default function HomePage() {
       setError(null);
     } catch (err) {
       console.error("Error fetching status:", err);
-      setError("Failed to load status");
+      setError(t("status.loadError"));
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     fetchStatus();
@@ -110,10 +111,13 @@ export default function HomePage() {
             </div>
             <p className="text-red-800 font-medium mb-4">{error}</p>
             <button
-              onClick={fetchStatus}
+              onClick={() => {
+                setIsLoading(true);
+                fetchStatus();
+              }}
               className="text-red-600 hover:text-red-800 underline font-medium"
             >
-              Réessayer
+              {t("status.retry")}
             </button>
           </div>
         ) : (
