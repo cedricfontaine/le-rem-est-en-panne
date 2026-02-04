@@ -6,6 +6,8 @@ import { parseFacebookPostWithGemini } from "@/lib/facebook-post-parser";
 import type { ReportType } from "@/lib/types";
 
 const VALID_TYPES: ReportType[] = ["panne", "retard", "autre"];
+const MAX_POST_AGE_MS = 60 * 60 * 1000; // 1 hour – only ingest posts this fresh
+const TEXT_PREVIEW_LEN = 80;
 
 /** Apify webhook payload: items array or body with items/key */
 interface FacebookPostItem {
@@ -189,10 +191,33 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
+      const timestamp = getTimestamp(item);
+      const ageMs = Date.now() - timestamp.getTime();
+      if (ageMs > MAX_POST_AGE_MS) {
+        skipped++;
+        const textPreview = text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " ");
+        console.log(
+          "[Facebook ingest] Skipped (too old): externalId=%s ageMinutes=%s textPreview=%s",
+          externalId,
+          Math.round(ageMs / 60000),
+          textPreview + (text.length > TEXT_PREVIEW_LEN ? "…" : "")
+        );
+        continue;
+      }
+
+      const textPreview = text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " ");
       const parsed = await parseFacebookPostWithGemini(text, apiKey);
       const type = VALID_TYPES.includes(parsed.type) ? parsed.type : "autre";
       const stationId = parsed.stationId ?? null;
-      const timestamp = getTimestamp(item);
+
+      console.log(
+        "[Facebook ingest] Post externalId=%s Gemini type=%s stationId=%s textPreview=%s",
+        externalId,
+        parsed.type,
+        stationId ?? "null",
+        textPreview + (text.length > TEXT_PREVIEW_LEN ? "…" : "")
+      );
+
       const expiresAt = new Date(timestamp.getTime() + oneHourMs);
       const ipHash = hashExternalId(externalId);
 
