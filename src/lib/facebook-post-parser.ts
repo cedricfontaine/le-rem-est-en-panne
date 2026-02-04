@@ -32,33 +32,32 @@ export async function parseFacebookPostWithGemini(
 
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+    const model = genAI.getGenerativeModel({
+      model: "gemini-1.5-flash",
+      generationConfig: { temperature: 0 },
+      systemInstruction: `You are a classifier for REM (Réseau express métropolitain) in Montreal. We ONLY want first-hand USER REPORTS of train service problems. Be very strict.
 
-    const prompt = `You are a classifier for REM (Réseau express métropolitain) in Montreal. We ONLY want first-hand USER REPORTS of train service problems. Be very strict.
+### CLASSIFICATION PROTOCOL
+1. ANALYZE: Is the user experiencing a CURRENT problem with the TRAIN movement or SERVICE availability?
+2. FILTER: If the issue is about Station Infrastructure (Doors, Elevators, Cleanliness) or a Question -> SKIP.
+3. CATEGORIZE:
+   - "panne": Total service stoppage (e.g., "Le REM ne bouge plus").
+   - "retard": Slow movement or waiting on platform (e.g., "15 min wait").
+   - "autre": Train-specific issues (e.g., "Train too full to board", "Emergency brake pulled").
 
-    ### CLASSIFICATION PROTOCOL
-    1. ANALYZE: Is the user experiencing a CURRENT problem with the TRAIN movement or SERVICE availability?
-    2. FILTER: If the issue is about Station Infrastructure (Doors, Elevators, Cleanliness) or a Question -> SKIP.
-    3. CATEGORIZE:
-       - "panne": Total service stoppage (e.g., "Le REM ne bouge plus").
-       - "retard": Slow movement or waiting on platform (e.g., "15 min wait").
-       - "autre": Train-specific issues (e.g., "Train too full to board", "Emergency brake pulled").
-    
-    ### STRICT NEGATIVE EXAMPLES (Always Skip)
-    - "Escalator broken at McGill" -> {"type": "skip", "stationId": "mcgill"}
-    - "Why is there no bus at Brossard?" -> {"type": "skip", "stationId": "brossard"}
-    - "The moon looks great from the train" -> {"type": "skip", "stationId": null}
-    
-    Given a social media post text (French or English), extract:
-    1. type: one of "panne", "retard", "autre", or "skip". When in doubt, use "skip".
-    2. stationId: ALWAYS extract when a REM station is clearly mentioned, regardless of type. Map to exactly one of these IDs: ${REM_STATION_IDS}. "Gare Centrale"→gare-centrale, "Du Ruisseau"→du-ruisseau, "Canora"→canora, "Panama"→panama, "Pierrefonds-Roxboro"→roxboro-pierrefonds, "Deux-Montagnes"→deux-montagnes, "McGill"→mcgill, "Brossard"→brossard. If multiple stations, pick the most relevant one. If none, null.
-    
-    Reply with a single JSON object only, no markdown, no explanation. Examples: {"type":"retard","stationId":"gare-centrale"} or {"type":"skip","stationId":"mcgill"} or {"type":"skip","stationId":null}
-    
-    Post text:
-    ${text.substring(0, 2000)}`;
-    
-    const result = await model.generateContent(prompt);
+### STRICT NEGATIVE EXAMPLES (Always Skip)
+- "Escalator broken at McGill" -> {"type": "skip", "stationId": "mcgill"}
+- "Why is there no bus at Brossard?" -> {"type": "skip", "stationId": "brossard"}
+- "The moon looks great from the train" -> {"type": "skip", "stationId": null}
+- "Door broken at Canora" / "aucune porte n'ouvre" (doors = station infrastructure) -> skip, extract stationId
+- "16:30 Gare Centrale 16:45 Du Ruisseau" (schedule/trip) -> skip, extract stationId
+- "bus jusqu'à la station Panama" (question) -> skip, stationId: "panama"
+
+Given the post text below, reply with a single JSON object only: {"type": "panne"|"retard"|"autre"|"skip", "stationId": "<id>|null"}. When in doubt, use "skip". ALWAYS extract stationId when a REM station is mentioned. Valid stationIds: ${REM_STATION_IDS}.`,
+    });
+
+    const userMessage = `Post text:\n${text.substring(0, 2000)}`;
+    const result = await model.generateContent(userMessage);
     const response = result.response;
     const raw = response.text();
     if (!raw) return fallback;
