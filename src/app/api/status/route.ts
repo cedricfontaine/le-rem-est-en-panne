@@ -116,16 +116,22 @@ export async function GET() {
     // Group reports by station and type for overview
     const reportsByStationAndType: Record<string, Record<string, number>> = {};
     
+    let socialReportsCount = 0;
+
     reportsSnap.docs.forEach((doc) => {
       const data = doc.data();
       const type = data.type as "panne" | "retard" | "autre";
       const stationId = data.stationId || "general";
-      
+
+      if (data.source === "facebook") {
+        socialReportsCount++;
+      }
+
       // Count by type (raw count, not weighted)
       if (type && userReportsByType.hasOwnProperty(type)) {
         userReportsByType[type as keyof typeof userReportsByType]++;
       }
-      
+
       // Group by station and type (raw count, not weighted)
       if (!reportsByStationAndType[stationId]) {
         reportsByStationAndType[stationId] = { panne: 0, retard: 0, autre: 0 };
@@ -224,6 +230,7 @@ export async function GET() {
       userReportsRawCount: rawReportsCount, // Raw count for threshold decision
       userReportsByType, // Raw count by type
       userReportsOverview: reportsByStationAndType as UserReportsOverview,
+      socialReportsCount, // Reports with source=facebook in last hour
       recentHistory,
     };
 

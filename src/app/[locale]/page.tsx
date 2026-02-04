@@ -129,6 +129,7 @@ export default function HomePage() {
                 rawCount={data.userReportsRawCount}
                 byType={data.userReportsByType}
                 overview={data.userReportsOverview}
+                socialReportsCount={data.socialReportsCount}
                 locale={locale as Locale}
               />
             )}

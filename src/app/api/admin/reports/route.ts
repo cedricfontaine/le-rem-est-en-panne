@@ -79,6 +79,7 @@ export async function GET(request: Request) {
         timestamp: data.timestamp?.toDate().toISOString() || new Date().toISOString(),
         ipHash: data.ipHash,
         expiresAt: data.expiresAt?.toDate().toISOString() || null,
+        source: data.source || "web",
       };
     });
 

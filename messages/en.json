@@ -54,6 +54,8 @@
     "recentReports": "Recent reports",
     "reports": "reports",
     "lastHour": "in the last hour",
+    "socialReportsCount": "including {count} from social networks",
+    "socialReports": "Social network reports",
     "details": "Details",
     "general": "General",
     "panne": "Outage",

@@ -114,6 +114,20 @@ gcloud projects add-iam-policy-binding rem-status-prod \
 
 **Result**: Contact form data can only be consulted via the Firebase/Firestore console (or a future, strictly protected admin tool), not via the website or its APIs.
 
+### 9. Facebook Ingest Webhook and Gemini API ✅ Documented
+
+**Facebook ingest (Apify webhook)**:
+- The endpoint `POST /api/ingest/facebook` is protected by a shared secret token.
+- **Environment variables**: `FACEBOOK_INGEST_TOKEN` or `APIFY_WEBHOOK_TOKEN` (Apify sends this in the request; only requests with a matching token are accepted).
+- If you use Apify’s **default webhook payload** (run metadata with `resource.defaultDatasetId` but no items in body), the API fetches the dataset from Apify. Then **`APIFY_API_TOKEN`** or **`APIFY_TOKEN`** must be set (server-side only) so the backend can call `GET https://api.apify.com/v2/datasets/{id}/items`.
+- The token must be kept secret and never exposed to the client or in logs. Configure it in Apify Schedule’s webhook settings (header or query).
+- No post URL or author name is stored or exposed; only parsed type and optional station are persisted.
+
+**Gemini API**:
+- Parsing of Facebook post text (type and station) uses Google’s Gemini API.
+- **Environment variable**: `GEMINI_API_KEY`. Use a server-side-only key; never expose it to the client or in frontend code.
+- The key is used only in the ingest route (`src/app/api/ingest/facebook/route.ts`). Prefer a restricted API key (e.g. by IP or referrer) if your provider supports it.
+
 ## Current Security Measures
 
 1. ✅ **IP Hashing**: All IPs are hashed immediately upon extraction
@@ -123,6 +137,8 @@ gcloud projects add-iam-policy-binding rem-status-prod \
 5. ✅ **Query Filtering**: Strict filters limit log access scope
 6. ✅ **Error Handling**: No sensitive information in error responses
 7. ✅ **Contact Data**: Form data stored in Firestore; no API exposes message content (admin sees count only)
+8. ✅ **Facebook Ingest**: Webhook protected by token (`FACEBOOK_INGEST_TOKEN` / `APIFY_WEBHOOK_TOKEN`); no post URL or author stored
+9. ✅ **Gemini API**: `GEMINI_API_KEY` used only server-side in ingest route; never exposed to client
 
 ## Recommendations for Production
 

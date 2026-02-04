@@ -13,6 +13,7 @@ interface UserReport {
   timestamp: string;
   ipHash: string;
   expiresAt: string | null;
+  source?: "web" | "facebook";
 }
 
 interface ReportsResponse {
@@ -343,6 +344,9 @@ export default function AdminReportsPage() {
                     Station
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    Source
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
                     IP Hash
                   </th>
                 </tr>
@@ -350,7 +354,7 @@ export default function AdminReportsPage() {
               <tbody className="divide-y divide-gray-100">
                 {data.reports.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-gray-500">
+                    <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
                       Aucun rapport dans les dernières 24 heures
                     </td>
                   </tr>
@@ -373,6 +377,15 @@ export default function AdminReportsPage() {
                         {report.stationId
                           ? getStationName(report.stationId, "fr" as Locale)
                           : "Non spécifiée"}
+                      </td>
+                      <td className="px-4 py-3">
+                        {report.source === "facebook" ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
+                            Réseaux
+                          </span>
+                        ) : (
+                          <span className="text-sm text-gray-500">—</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-sm font-mono text-gray-500">
                         {report.ipHash}

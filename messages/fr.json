@@ -54,6 +54,8 @@
     "recentReports": "Signalements récents",
     "reports": "signalements",
     "lastHour": "dans la dernière heure",
+    "socialReportsCount": "dont {count} de réseaux sociaux",
+    "socialReports": "Rapports réseaux sociaux",
     "details": "Détails",
     "general": "Général",
     "panne": "Panne",

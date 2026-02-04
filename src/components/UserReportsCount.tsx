@@ -15,6 +15,7 @@ interface UserReportsCountProps {
   rawCount?: number; // Raw count (for threshold decision)
   byType?: ReportsByType;
   overview?: UserReportsOverview; // Grouped by station and type
+  socialReportsCount?: number; // Reports with source=facebook in last hour
   locale?: Locale;
 }
 
@@ -23,6 +24,7 @@ export default function UserReportsCount({
   rawCount, 
   byType, 
   overview,
+  socialReportsCount = 0,
   locale = "fr"
 }: UserReportsCountProps) {
   const t = useTranslations("community");
@@ -71,7 +73,14 @@ export default function UserReportsCount({
             <p className="font-semibold text-amber-900">
               {rawCount !== undefined ? rawCount : count} {t("reports")}
             </p>
-            <p className="text-xs text-amber-700">{t("lastHour")}</p>
+            <p className="text-xs text-amber-700">
+              {t("lastHour")}
+              {socialReportsCount > 0 && (
+                <span className="block mt-0.5 text-amber-600">
+                  {t("socialReportsCount", { count: socialReportsCount })}
+                </span>
+              )}
+            </p>
           </div>
         </div>
         
