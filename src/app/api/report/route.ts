@@ -124,6 +124,7 @@ export async function POST(request: NextRequest) {
       timestamp: now,
       ipHash,
       expiresAt,
+      source: "web",
     });
 
     // Update the user reports count in status

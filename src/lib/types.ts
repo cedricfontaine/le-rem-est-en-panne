@@ -58,6 +58,8 @@ export interface Maintenance {
   createdAt: Date;
 }
 
+export type ReportSource = "web" | "facebook";
+
 export interface UserReport {
   id: string;
   stationId: string | null;
@@ -65,6 +67,8 @@ export interface UserReport {
   timestamp: Date;
   ipHash: string;
   expiresAt: Date;
+  source?: ReportSource;
+  externalId?: string;
 }
 
 export interface CurrentStatus {
@@ -101,6 +105,7 @@ export interface StatusResponse {
   userReportsRawCount?: number; // Raw count (for threshold decision)
   userReportsByType: ReportsByType;
   userReportsOverview?: UserReportsOverview; // Grouped by station and type
+  socialReportsCount?: number; // Reports with source=facebook in last hour
   recentHistory: Incident[];
 }
 

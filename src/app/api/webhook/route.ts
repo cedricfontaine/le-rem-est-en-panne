@@ -6,6 +6,16 @@ import { normalizeMessageForDedup } from "@/lib/format";
 import { FieldValue } from "firebase-admin/firestore";
 import type { GlobalStatus } from "@/lib/types";
 
+// #region agent log
+const DEBUG_LOG = (data: Record<string, unknown>) => {
+  fetch("http://127.0.0.1:7242/ingest/d383c128-e39e-4fb0-9113-2edcf7d9895a", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...data, timestamp: Date.now(), sessionId: "webhook" }),
+  }).catch(() => {});
+};
+// #endregion
+
 // GET method for testing/verification (Twilio webhooks use POST)
 export async function GET() {
   return NextResponse.json(
@@ -60,6 +70,15 @@ export async function POST(request: NextRequest) {
       params
     );
 
+    // #region agent log
+    DEBUG_LOG({
+      hypothesisId: "H2",
+      location: "webhook/route.ts:signature",
+      message: "Twilio signature check",
+      data: { isValid, webhookUrl },
+    });
+    // #endregion
+
     if (!isValid) {
       console.error("Invalid Twilio signature");
       return NextResponse.json(
@@ -71,6 +90,22 @@ export async function POST(request: NextRequest) {
     // Extract SMS content
     const smsBody = params.Body;
     const from = params.From;
+
+    // #region agent log
+    DEBUG_LOG({
+      hypothesisId: "H1-H2",
+      location: "webhook/route.ts:entry",
+      message: "webhook POST received",
+      data: {
+        hasBody: !!smsBody,
+        bodyLength: smsBody?.length ?? 0,
+        bodyPreview: smsBody ? String(smsBody).substring(0, 120) : null,
+        from,
+        webhookUrlUsed: webhookUrl,
+        requestUrl: request.url,
+      },
+    });
+    // #endregion
 
     if (!smsBody) {
       return NextResponse.json(
@@ -84,11 +119,27 @@ export async function POST(request: NextRequest) {
 
     // Parse the SMS
     const parsed = parseSMS(smsBody);
-    
+
+    // #region agent log
+    DEBUG_LOG({
+      hypothesisId: "H3",
+      location: "webhook/route.ts:parsed",
+      message: "parseSMS result",
+      data: {
+        type: parsed.type,
+        affectedStationsCount: parsed.affectedStations.length,
+        affectedSectionsCount: parsed.affectedSections.length,
+      },
+    });
+    // #endregion
+
     console.log(`Parsed SMS type: ${parsed.type}, affected stations: ${parsed.affectedStations.length}, affected sections: ${parsed.affectedSections.length}`);
-    
+
     // Ignore subscription/administrative messages
     if (parsed.type === "ignore") {
+      // #region agent log
+      DEBUG_LOG({ hypothesisId: "H3", location: "webhook/route.ts:ignore", message: "message ignored by parser", data: {} });
+      // #endregion
       console.log("Ignoring administrative message");
       return new NextResponse(
         '<?xml version="1.0" encoding="UTF-8"?><Response></Response>',
@@ -180,10 +231,16 @@ export async function POST(request: NextRequest) {
       });
 
       if (isDuplicate) {
+        // #region agent log
+        DEBUG_LOG({ hypothesisId: "H4", location: "webhook/route.ts:duplicate", message: "duplicate skipped", data: {} });
+        // #endregion
         console.log("Duplicate message detected, skipping incident creation");
         // Still update status in case other incidents changed
         await updateGlobalStatus(db);
       } else {
+        // #region agent log
+        DEBUG_LOG({ hypothesisId: "H5", location: "webhook/route.ts:create", message: "creating incident", data: { type: parsed.type } });
+        // #endregion
         // Create new incident
         const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
         await incidentRef.set({
@@ -214,6 +271,14 @@ export async function POST(request: NextRequest) {
       }
     );
   } catch (error) {
+    // #region agent log
+    DEBUG_LOG({
+      hypothesisId: "H5",
+      location: "webhook/route.ts:catch",
+      message: "webhook exception",
+      data: { errorMessage: error instanceof Error ? error.message : String(error) },
+    });
+    // #endregion
     console.error("Webhook error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
