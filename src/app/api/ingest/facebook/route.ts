@@ -178,10 +178,6 @@ export async function POST(request: NextRequest) {
 
     let accepted = 0;
     let skipped = 0;
-    // Default to dry run (no DB writes) until FACEBOOK_INGEST_DRY_RUN=false is set
-    const dryRun =
-      process.env.FACEBOOK_INGEST_DRY_RUN !== "false" &&
-      process.env.FACEBOOK_INGEST_DRY_RUN !== "0";
 
     for (const item of items) {
       const externalId = getExternalId(item);
@@ -232,34 +228,25 @@ export async function POST(request: NextRequest) {
 
       const type = VALID_TYPES.includes(parsed.type) ? parsed.type : "autre";
       const stationId = parsed.stationId ?? null;
-
-      if (!dryRun) {
-        const expiresAt = new Date(timestamp.getTime() + oneHourMs);
-        const ipHash = hashExternalId(externalId);
-        const messagePreview = text.substring(0, 1000);
-        await db.collection(COLLECTIONS.USER_REPORTS).add({
-          type,
-          stationId,
-          timestamp,
-          ipHash,
-          expiresAt,
-          source: "facebook",
-          externalId,
-          messagePreview,
-        });
-      } else {
-        console.log(
-          "[Facebook ingest] Dry run: would add report type=%s stationId=%s",
-          type,
-          stationId ?? "null"
-        );
-      }
+      const expiresAt = new Date(timestamp.getTime() + oneHourMs);
+      const ipHash = hashExternalId(externalId);
+      const messagePreview = text.substring(0, 1000);
+      await db.collection(COLLECTIONS.USER_REPORTS).add({
+        type,
+        stationId,
+        timestamp,
+        ipHash,
+        expiresAt,
+        source: "facebook",
+        externalId,
+        messagePreview,
+      });
 
       existingIds.add(externalId); // so same externalId later in this payload is skipped
       accepted++;
     }
 
-    if (accepted > 0 && !dryRun) {
+    if (accepted > 0) {
       const oneHourAgo = new Date(Date.now() - oneHourMs);
       const reportsCount = await db
         .collection(COLLECTIONS.USER_REPORTS)
@@ -282,10 +269,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       accepted,
       skipped,
-      dryRun: dryRun || undefined,
-      message: dryRun
-        ? `Dry run: ${accepted} would be added, ${skipped} skipped`
-        : `Processed ${accepted} new, ${skipped} skipped`,
+      message: `Processed ${accepted} new, ${skipped} skipped`,
     });
   } catch (error) {
     console.error("Facebook ingest error:", error);
