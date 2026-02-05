@@ -14,6 +14,7 @@ interface UserReport {
   ipHash: string;
   expiresAt: string | null;
   source?: "web" | "facebook";
+  messagePreview?: string | null;
 }
 
 interface ReportsResponse {
@@ -347,6 +348,9 @@ export default function AdminReportsPage() {
                     Source
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    Message (debug)
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
                     IP Hash
                   </th>
                 </tr>
@@ -354,7 +358,7 @@ export default function AdminReportsPage() {
               <tbody className="divide-y divide-gray-100">
                 {data.reports.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
+                    <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
                       Aucun rapport dans les dernières 24 heures
                     </td>
                   </tr>
@@ -385,6 +389,18 @@ export default function AdminReportsPage() {
                           </span>
                         ) : (
                           <span className="text-sm text-gray-500">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-600 max-w-xs">
+                        {report.messagePreview ? (
+                          <span
+                            title={report.messagePreview}
+                            className="line-clamp-2 block"
+                          >
+                            {report.messagePreview}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400">—</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm font-mono text-gray-500">

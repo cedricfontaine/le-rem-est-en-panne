@@ -35,14 +35,34 @@ function parseStationId(value: string | null | undefined): string | null {
   return null;
 }
 
+/** When we can't get a valid Gemini response, discard the message (skip) instead of ingesting a default. */
+const DISCARD: ParsedPost = { type: "skip", stationId: null };
+
+/** Phrases that mean "incident over / service back to normal" -> always skip (do not ingest as retard). */
+const RESUMPTION_PHRASES = [
+  "service normal",
+  "service normal sur",
+  "reprise du service",
+  "rétablissement",
+  "retour à la normale",
+  "back to normal",
+  "normal service",
+];
+
+function isResumptionMessage(text: string): boolean {
+  const lower = text.trim().toLowerCase();
+  return RESUMPTION_PHRASES.some((phrase) => lower.includes(phrase));
+}
+
 export async function parseFacebookPostWithGemini(
   text: string,
   apiKey: string
 ): Promise<ParsedPost> {
-  const fallback: ParsedPost = { type: "autre", stationId: null };
-
   if (!text || typeof text !== "string" || text.trim().length === 0) {
-    return fallback;
+    return DISCARD;
+  }
+  if (isResumptionMessage(text)) {
+    return DISCARD;
   }
 
   try {
@@ -54,8 +74,8 @@ export async function parseFacebookPostWithGemini(
 
 ### CLASSIFICATION PROTOCOL
 1. ANALYZE: Is the user experiencing a CURRENT problem with the TRAIN movement or SERVICE availability?
-2. FILTER: If the issue is about Station Infrastructure (Doors, Elevators, Cleanliness) or a Question -> SKIP.
-3. CATEGORIZE:
+2. FILTER -> SKIP: Station Infrastructure (Doors, Elevators, Cleanliness); Questions; or **incident is over / service back to normal** (e.g. "Service normal sur l'ensemble du réseau", "reprise", "rétablissement", "back to normal", "dans les deux directions" as status update). We only want reports of an ONGOING problem, not "all clear" or resumption messages.
+3. CATEGORIZE (only if there is a current problem):
    - "panne": Total service stoppage (e.g., "Le REM ne bouge plus").
    - "retard": Slow movement or waiting on platform. Include: "Ralentissement de service", "ralentissement", delays, "on a dû sortir du train", "sortir pour le vider", long wait.
    - "autre": Train-specific issues (e.g., "Train too full to board", "Emergency brake pulled").
@@ -68,6 +88,7 @@ export async function parseFacebookPostWithGemini(
 - "Door broken at Canora" / "aucune porte n'ouvre" (doors = station infrastructure) -> skip, extract stationId
 - "16:30 Gare Centrale 16:45 Du Ruisseau" (schedule/trip) -> skip, extract stationId
 - "bus jusqu'à la station Panama" (question) -> skip, stationId: "panama"
+- "Service normal sur l'ensemble du réseau, dans les deux directions" (incident over, back to normal) -> skip, stationId: null or extract if station mentioned
 
 Given the post text below, reply with a single JSON object only: {"type": "panne"|"retard"|"autre"|"skip", "stationId": "<id>|null"}. When in doubt, use "skip". ALWAYS extract stationId when a REM station is mentioned. Valid stationIds: ${REM_STATION_IDS}.`,
     });
@@ -76,7 +97,7 @@ Given the post text below, reply with a single JSON object only: {"type": "panne
     const result = await model.generateContent(userMessage);
     const response = result.response;
     const raw = response.text();
-    if (!raw) return fallback;
+    if (!raw) return DISCARD;
 
     const rawPreview = raw.substring(0, 300).replace(/\n/g, " ");
     console.log("[Facebook ingest] Gemini raw response: %s", rawPreview);
@@ -88,7 +109,7 @@ Given the post text below, reply with a single JSON object only: {"type": "panne
     const type: ParsedPostType =
       rawType && VALID_TYPES_OR_SKIP.includes(rawType as ParsedPostType)
         ? (rawType as ParsedPostType)
-        : "autre";
+        : "skip";
     const stationId = parseStationId(parsed.stationId);
 
     return { type, stationId };
@@ -100,6 +121,6 @@ Given the post text below, reply with a single JSON object only: {"type": "panne
       e?.status ?? e?.response?.status,
       e?.response?.data != null ? JSON.stringify(e.response.data).slice(0, 200) : "n/a"
     );
-    return fallback;
+    return DISCARD;
   }
 }

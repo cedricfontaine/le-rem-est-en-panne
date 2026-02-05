@@ -161,6 +161,7 @@ export async function POST(request: NextRequest) {
 
     const payloadIds = items.map((item) => getExternalId(item));
     const existingIds = new Set<string>();
+    // Dedup: load all externalIds already in Firestore (from this or previous runs)
     const IN_LIMIT = 30;
     for (let i = 0; i < payloadIds.length; i += IN_LIMIT) {
       const chunk = payloadIds.slice(i, i + IN_LIMIT);
@@ -235,6 +236,7 @@ export async function POST(request: NextRequest) {
       if (!dryRun) {
         const expiresAt = new Date(timestamp.getTime() + oneHourMs);
         const ipHash = hashExternalId(externalId);
+        const messagePreview = text.substring(0, 1000);
         await db.collection(COLLECTIONS.USER_REPORTS).add({
           type,
           stationId,
@@ -243,6 +245,7 @@ export async function POST(request: NextRequest) {
           expiresAt,
           source: "facebook",
           externalId,
+          messagePreview,
         });
       } else {
         console.log(
@@ -252,7 +255,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      existingIds.add(externalId);
+      existingIds.add(externalId); // so same externalId later in this payload is skipped
       accepted++;
     }
 
