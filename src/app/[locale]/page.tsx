@@ -143,10 +143,12 @@ export default function HomePage() {
         {/* Report Button */}
         <ReportButton onReportSubmitted={handleReportSubmitted} />
 
-        {/* Affected Sections */}
-        {data && data.status.affectedSections.length > 0 && (
-          <SectionsList affectedSections={data.status.affectedSections} />
-        )}
+        {/* Affected Sections - only when there is an active incident or maintenance */}
+        {data &&
+          (data.status.hasActiveIncident || data.status.hasActiveMaintenance) &&
+          data.status.affectedSections.length > 0 && (
+            <SectionsList affectedSections={data.status.affectedSections} />
+          )}
 
         {/* Maintenance Alerts */}
         {data && data.activeMaintenances.length > 0 && (

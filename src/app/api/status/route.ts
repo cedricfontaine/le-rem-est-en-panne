@@ -223,6 +223,18 @@ export async function GET() {
     ).length;
     status.activeUserReports = rawReportsCount; // Use raw count for status
 
+    // Recompute affectedSections from active incidents/maintenances so we never show stale sections when status is "ok"
+    const recomputedSections: string[] = [];
+    activeIncidents.forEach((i) => {
+      if (i.affectedSections?.length) recomputedSections.push(...i.affectedSections);
+    });
+    activeMaintenances
+      .filter((m) => m.isActive)
+      .forEach((m) => {
+        if (m.affectedSections?.length) recomputedSections.push(...m.affectedSections);
+      });
+    status.affectedSections = [...new Set(recomputedSections)];
+
     const response: StatusResponse = {
       status,
       activeIncidents,
