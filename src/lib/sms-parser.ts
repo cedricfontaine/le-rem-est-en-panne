@@ -48,7 +48,7 @@ const PERTURBATION_KEYWORDS = [
 const REPRISE_KEYWORDS = [
   "service normal",  // REM uses "Service normal du REM"
   "reprise du service",
-  "reprise graduelle",  // Gradual resumption - resolves panne but creates perturbation
+  "reprise graduelle",  // Gradual resumption = end of panne/perturbation
   "rétabli",
   "retabli",
   "terminé",

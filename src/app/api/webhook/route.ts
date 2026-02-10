@@ -152,13 +152,9 @@ export async function POST(request: NextRequest) {
     
     const db = getDb();
     const now = new Date();
-    const lowerMessage = smsBody.toLowerCase();
-
-    // Check for "reprise graduelle" - resolves panne but creates perturbation
-    const isRepriseGraduelle = lowerMessage.includes("reprise graduelle");
 
     if (parsed.type === "reprise") {
-      // Mark active incidents as resolved
+      // Reprise (including "reprise graduelle") = end of panne/perturbation: resolve all active incidents
       const activeIncidents = await db
         .collection(COLLECTIONS.INCIDENTS)
         .where("isActive", "==", true)
@@ -173,42 +169,47 @@ export async function POST(request: NextRequest) {
         });
       });
 
-      if (isRepriseGraduelle) {
-        // "Reprise graduelle" = service resuming gradually
-        // Resolve panne incidents, but create an active perturbation
-        const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
-        batch.set(incidentRef, {
-          rawMessage: smsBody,
-          type: "perturbation",  // Create as perturbation, not reprise
-          affectedSections: parsed.affectedSections,
-          affectedStations: parsed.affectedStations,
-          description: parsed.description,
-          timestamp: now,
-          resolvedAt: null,
-          isActive: true,  // Active perturbation
-          source: "twilio",
-        });
-      } else {
-        // Normal reprise - create inactive record
-        const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
-        batch.set(incidentRef, {
-          rawMessage: smsBody,
-          type: "reprise",
-          affectedSections: parsed.affectedSections,
-          affectedStations: parsed.affectedStations,
-          description: parsed.description,
-          timestamp: now,
-          resolvedAt: now,
-          isActive: false,
-          source: "twilio",
-        });
-      }
+      // Record reprise as inactive (reprise graduelle = service resuming, not an ongoing perturbation)
+      const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+      batch.set(incidentRef, {
+        rawMessage: smsBody,
+        type: "reprise",
+        affectedSections: parsed.affectedSections,
+        affectedStations: parsed.affectedStations,
+        description: parsed.description,
+        timestamp: now,
+        resolvedAt: now,
+        isActive: false,
+        source: "twilio",
+      });
 
       await batch.commit();
 
       // Update global status
       await updateGlobalStatus(db);
     } else {
+      // When REM sends a perturbation after a panne, it means the panne is over
+      if (parsed.type === "perturbation") {
+        const activeIncidentsSnap = await db
+          .collection(COLLECTIONS.INCIDENTS)
+          .where("isActive", "==", true)
+          .get();
+        const activePannes = activeIncidentsSnap.docs.filter(
+          (doc) => doc.data().type === "panne"
+        );
+        if (activePannes.length > 0) {
+          const resolveBatch = db.batch();
+          activePannes.forEach((doc) => {
+            resolveBatch.update(doc.ref, {
+              isActive: false,
+              resolvedAt: now,
+            });
+          });
+          await resolveBatch.commit();
+          console.log(`Resolved ${activePannes.length} active panne(s) because new perturbation received`);
+        }
+      }
+
       // Check for duplicates before creating new incident
       // Look for similar messages in the last 30 minutes
       const thirtyMinutesAgo = new Date(now.getTime() - 30 * 60 * 1000);
