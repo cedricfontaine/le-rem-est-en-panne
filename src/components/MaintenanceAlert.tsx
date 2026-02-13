@@ -90,12 +90,10 @@ export default function MaintenanceAlert({ maintenances }: MaintenanceAlertProps
 interface MaintenanceCardProps {
   maintenance: Maintenance;
   locale: Locale;
-  formatDate: (date: Date) => string;
+  formatDate: (_date: Date) => string;
 }
 
 function MaintenanceCard({ maintenance, locale, formatDate }: MaintenanceCardProps) {
-  const t = useTranslations("maintenance");
-
   return (
     <div className="border-l-4 border-blue-500 pl-4 py-1">
       <h4 className="font-semibold text-gray-900 mb-1">

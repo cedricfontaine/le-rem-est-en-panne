@@ -114,8 +114,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.log(`Received SMS from ${from}: ${smsBody}`);
-    console.log(`SMS body length: ${smsBody.length}, first 100 chars: ${smsBody.substring(0, 100)}`);
+    console.warn(`Received SMS from ${from}: ${smsBody}`);
+    console.warn(`SMS body length: ${smsBody.length}, first 100 chars: ${smsBody.substring(0, 100)}`);
 
     // Parse the SMS
     const parsed = parseSMS(smsBody);
@@ -133,14 +133,14 @@ export async function POST(request: NextRequest) {
     });
     // #endregion
 
-    console.log(`Parsed SMS type: ${parsed.type}, affected stations: ${parsed.affectedStations.length}, affected sections: ${parsed.affectedSections.length}`);
+    console.warn(`Parsed SMS type: ${parsed.type}, affected stations: ${parsed.affectedStations.length}, affected sections: ${parsed.affectedSections.length}`);
 
     // Ignore subscription/administrative messages
     if (parsed.type === "ignore") {
       // #region agent log
       DEBUG_LOG({ hypothesisId: "H3", location: "webhook/route.ts:ignore", message: "message ignored by parser", data: {} });
       // #endregion
-      console.log("Ignoring administrative message");
+      console.warn("Ignoring administrative message");
       return new NextResponse(
         '<?xml version="1.0" encoding="UTF-8"?><Response></Response>',
         {
@@ -206,7 +206,7 @@ export async function POST(request: NextRequest) {
             });
           });
           await resolveBatch.commit();
-          console.log(`Resolved ${activePannes.length} active panne(s) because new perturbation received`);
+          console.warn(`Resolved ${activePannes.length} active panne(s) because new perturbation received`);
         }
       }
 
@@ -235,7 +235,7 @@ export async function POST(request: NextRequest) {
         // #region agent log
         DEBUG_LOG({ hypothesisId: "H4", location: "webhook/route.ts:duplicate", message: "duplicate skipped", data: {} });
         // #endregion
-        console.log("Duplicate message detected, skipping incident creation");
+        console.warn("Duplicate message detected, skipping incident creation");
         // Still update status in case other incidents changed
         await updateGlobalStatus(db);
       } else {

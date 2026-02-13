@@ -60,7 +60,6 @@ export async function GET(request: Request) {
     }
 
     const db = getDb();
-    const now = new Date();
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     // Get all user reports from last 24 hours

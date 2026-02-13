@@ -107,7 +107,6 @@ export async function GET(request: Request) {
       throw new Error("Could not extract project_id from service account");
     }
 
-    const now = new Date();
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 

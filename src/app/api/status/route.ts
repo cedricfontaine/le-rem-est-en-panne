@@ -6,7 +6,6 @@ import type {
   Maintenance,
   StatusResponse,
   GlobalStatus,
-  ReportsByType,
   UserReportsOverview,
 } from "@/lib/types";
 

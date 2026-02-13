@@ -1,5 +1,4 @@
 import { Logging } from "@google-cloud/logging";
-import { initializeApp, getApps, cert } from "firebase-admin/app";
 
 let loggingClient: Logging | undefined;
 
