@@ -14,14 +14,14 @@ export default [
       "build/**",
       "dist/**",
       "scripts/**",
-      "*.config.js",
-      "*.config.mjs",
+      "**/*.config.js",
+      "**/*.config.mjs",
     ],
   },
-  js.configs.recommended,
   {
+    files: ["**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx", "**/*.mjs"],
+    ...js.configs.recommended,
     rules: {
-      // Basic rules that work with ESLint 10
       "no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
       "no-console": ["warn", { allow: ["warn", "error"] }],
       "no-undef": "error",
