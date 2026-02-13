@@ -32,8 +32,8 @@ export default function UserReportsCount({
   // Use raw count for threshold decision, but display weighted count
   const thresholdCount = rawCount !== undefined ? rawCount : count;
   
-  // Only show if at least 3 reports (based on raw count)
-  if (thresholdCount < 3) {
+  // Only show if at least 5 reports (based on raw count)
+  if (thresholdCount < 5) {
     return null;
   }
 

@@ -126,7 +126,7 @@ export default function HomePage() {
               status={status}
               lastUpdate={data?.status.lastUpdate || new Date()}
             />
-            {/* User Reports - shown right under status if >= 3 reports */}
+            {/* User Reports - shown right under status if >= 5 reports */}
             {data && (
               <UserReportsCount 
                 count={data.userReportsCount} 
