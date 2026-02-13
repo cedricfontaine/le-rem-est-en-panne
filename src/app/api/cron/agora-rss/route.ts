@@ -179,6 +179,7 @@ export async function GET(request: NextRequest) {
       }
 
       // Store report
+      const timestamp = item.pubDate ? new Date(item.pubDate) : new Date();
       const type = VALID_TYPES.includes(parsed.type) ? parsed.type : "autre";
       const stationId = parsed.stationId ?? null;
       const expiresAt = new Date(timestamp.getTime() + oneHourMs);
