@@ -13,6 +13,7 @@ export default [
       "out/**",
       "build/**",
       "dist/**",
+      "scripts/**",
       "*.config.js",
       "*.config.mjs",
     ],
