@@ -77,17 +77,36 @@ export async function GET(request: NextRequest) {
     const oneHourMs = 60 * 60 * 1000;
     const now = Date.now();
 
-    // Filter items that mention REM
-    const remItems = feed.items.filter(mentionsREM);
+    // First filter: only keep items from the last hour
+    const recentItems = feed.items.filter((item) => {
+      const timestamp = item.pubDate ? new Date(item.pubDate) : new Date();
+      const ageMs = now - timestamp.getTime();
+      return ageMs <= MAX_POST_AGE_MS;
+    });
+    
     console.log(
-      `[Agora RSS] Found ${remItems.length} REM-related items out of ${feed.items.length} total`
+      `[Agora RSS] Found ${recentItems.length} recent items (< 1h) out of ${feed.items.length} total`
+    );
+
+    if (recentItems.length === 0) {
+      return NextResponse.json({
+        accepted: 0,
+        skipped: feed.items.length,
+        message: "No recent items found (all older than 1 hour)",
+      });
+    }
+
+    // Second filter: only keep items that mention REM
+    const remItems = recentItems.filter(mentionsREM);
+    console.log(
+      `[Agora RSS] Found ${remItems.length} REM-related items out of ${recentItems.length} recent items`
     );
 
     if (remItems.length === 0) {
       return NextResponse.json({
         accepted: 0,
         skipped: feed.items.length,
-        message: "No REM-related items found",
+        message: "No REM-related items found in recent posts",
       });
     }
 
@@ -130,18 +149,6 @@ export async function GET(request: NextRequest) {
       const text = extractRssItemText(item);
       if (!text || text.trim().length === 0) {
         skipped++;
-        continue;
-      }
-
-      // Parse timestamp
-      const timestamp = item.pubDate ? new Date(item.pubDate) : new Date();
-      const ageMs = now - timestamp.getTime();
-      if (ageMs > MAX_POST_AGE_MS) {
-        skipped++;
-        const textPreview = text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " ");
-        console.log(
-          `[Agora RSS] Skipped (too old): externalId=${externalId} ageMinutes=${Math.round(ageMs / 60000)} textPreview=${textPreview}${text.length > TEXT_PREVIEW_LEN ? "…" : ""}`
-        );
         continue;
       }
 
