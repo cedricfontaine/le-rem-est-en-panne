@@ -123,7 +123,7 @@ export async function GET() {
       const type = data.type as "panne" | "retard" | "autre";
       const stationId = data.stationId || "general";
 
-      if (data.source === "facebook") {
+      if (data.source === "facebook" || data.source === "agora") {
         socialReportsCount++;
       }
 

@@ -13,7 +13,7 @@ interface UserReport {
   timestamp: string;
   ipHash: string;
   expiresAt: string | null;
-  source?: "web" | "facebook";
+  source?: "web" | "facebook" | "agora";
   messagePreview?: string | null;
 }
 
@@ -383,7 +383,7 @@ export default function AdminReportsPage() {
                           : "Non spécifiée"}
                       </td>
                       <td className="px-4 py-3">
-                        {report.source === "facebook" ? (
+                        {report.source === "facebook" || report.source === "agora" ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
                             Réseaux
                           </span>

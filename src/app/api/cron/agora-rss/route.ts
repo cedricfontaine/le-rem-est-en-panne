@@ -1,0 +1,222 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "crypto";
+import Parser from "rss-parser";
+import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
+import { parseFacebookPostWithGemini } from "@/lib/facebook-post-parser";
+import { extractRssItemText, mentionsREM } from "@/lib/rss-helper";
+import type { ReportType } from "@/lib/types";
+
+const VALID_TYPES: ReportType[] = ["panne", "retard", "autre"];
+const MAX_POST_AGE_MS = 60 * 60 * 1000; // 1 hour – only ingest posts this fresh
+const TEXT_PREVIEW_LEN = 80;
+const AGORA_RSS_URL = "https://forum.agoramtl.com/t/transport-en-commun-etat-du-service/9818.rss";
+
+function getCronToken(request: NextRequest): string | null {
+  const header = request.headers.get("x-agora-rss-cron-token");
+  if (header) return header;
+  const auth = request.headers.get("authorization");
+  if (auth?.startsWith("Bearer ")) return auth.slice(7);
+  return new URL(request.url).searchParams.get("token");
+}
+
+function hashExternalId(externalId: string): string {
+  return createHash("sha256").update(externalId).digest("hex").substring(0, 16);
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    // Authenticate request
+    const token = getCronToken(request);
+    const expectedToken = process.env.AGORA_RSS_CRON_TOKEN;
+
+    if (!expectedToken || token !== expectedToken) {
+      console.error("[Agora RSS] Unauthorized request");
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      console.error("[Agora RSS] GEMINI_API_KEY not configured");
+      return NextResponse.json(
+        { error: "Server configuration error" },
+        { status: 500 }
+      );
+    }
+
+    // Fetch RSS feed
+    console.log("[Agora RSS] Fetching RSS feed from", AGORA_RSS_URL);
+    const parser = new Parser();
+    let feed;
+    try {
+      feed = await parser.parseURL(AGORA_RSS_URL);
+    } catch (error) {
+      console.error("[Agora RSS] Failed to fetch/parse RSS:", error);
+      return NextResponse.json(
+        { error: "Failed to fetch RSS feed" },
+        { status: 500 }
+      );
+    }
+
+    if (!feed.items || feed.items.length === 0) {
+      return NextResponse.json({
+        accepted: 0,
+        skipped: 0,
+        message: "No items in RSS feed",
+      });
+    }
+
+    const db = getDb();
+    const oneHourMs = 60 * 60 * 1000;
+    const now = Date.now();
+
+    // Filter items that mention REM
+    const remItems = feed.items.filter(mentionsREM);
+    console.log(
+      `[Agora RSS] Found ${remItems.length} REM-related items out of ${feed.items.length} total`
+    );
+
+    if (remItems.length === 0) {
+      return NextResponse.json({
+        accepted: 0,
+        skipped: feed.items.length,
+        message: "No REM-related items found",
+      });
+    }
+
+    // Dedup: load all externalIds already in Firestore
+    const itemGuids = remItems
+      .map((item) => item.guid || item.link || item.id || "")
+      .filter((guid) => guid.length > 0);
+
+    const existingIds = new Set<string>();
+    const IN_LIMIT = 30;
+    for (let i = 0; i < itemGuids.length; i += IN_LIMIT) {
+      const chunk = itemGuids.slice(i, i + IN_LIMIT);
+      const snap = await db
+        .collection(COLLECTIONS.USER_REPORTS)
+        .where("source", "==", "agora")
+        .where("externalId", "in", chunk)
+        .get();
+      snap.docs.forEach((doc) => {
+        const ext = doc.data().externalId;
+        if (ext) existingIds.add(ext);
+      });
+    }
+
+    let accepted = 0;
+    let skipped = 0;
+
+    for (const item of remItems) {
+      const externalId = item.guid || item.link || item.id || "";
+      if (!externalId) {
+        skipped++;
+        continue;
+      }
+
+      if (existingIds.has(externalId)) {
+        skipped++;
+        continue;
+      }
+
+      // Extract text from RSS item
+      const text = extractRssItemText(item);
+      if (!text || text.trim().length === 0) {
+        skipped++;
+        continue;
+      }
+
+      // Parse timestamp
+      const timestamp = item.pubDate ? new Date(item.pubDate) : new Date();
+      const ageMs = now - timestamp.getTime();
+      if (ageMs > MAX_POST_AGE_MS) {
+        skipped++;
+        const textPreview = text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " ");
+        console.log(
+          `[Agora RSS] Skipped (too old): externalId=${externalId} ageMinutes=${Math.round(ageMs / 60000)} textPreview=${textPreview}${text.length > TEXT_PREVIEW_LEN ? "…" : ""}`
+        );
+        continue;
+      }
+
+      // Classify with Gemini
+      const textPreview = text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " ");
+      let parsed;
+      try {
+        parsed = await parseFacebookPostWithGemini(text, apiKey);
+      } catch (error) {
+        console.error(
+          `[Agora RSS] Gemini API error for item ${externalId}:`,
+          error
+        );
+        skipped++;
+        continue;
+      }
+
+      console.log(
+        `[Agora RSS] Item externalId=${externalId} Gemini type=${parsed.type} stationId=${parsed.stationId ?? "null"} textPreview=${textPreview}${text.length > TEXT_PREVIEW_LEN ? "…" : ""}`
+      );
+
+      if (parsed.type === "skip") {
+        skipped++;
+        console.log(
+          `[Agora RSS] Skipped (not REM train): externalId=${externalId}`
+        );
+        continue;
+      }
+
+      // Store report
+      const type = VALID_TYPES.includes(parsed.type) ? parsed.type : "autre";
+      const stationId = parsed.stationId ?? null;
+      const expiresAt = new Date(timestamp.getTime() + oneHourMs);
+      const ipHash = hashExternalId(externalId);
+      const messagePreview = text.substring(0, 1000);
+
+      await db.collection(COLLECTIONS.USER_REPORTS).add({
+        type,
+        stationId,
+        timestamp,
+        ipHash,
+        expiresAt,
+        source: "agora",
+        externalId,
+        messagePreview,
+      });
+
+      existingIds.add(externalId); // so same externalId later in this loop is skipped
+      accepted++;
+    }
+
+    // Update status if reports were accepted
+    if (accepted > 0) {
+      const oneHourAgo = new Date(Date.now() - oneHourMs);
+      const reportsCount = await db
+        .collection(COLLECTIONS.USER_REPORTS)
+        .where("timestamp", ">=", oneHourAgo)
+        .count()
+        .get();
+
+      await db
+        .collection(COLLECTIONS.STATUS)
+        .doc(STATUS_DOC_ID)
+        .set(
+          {
+            activeUserReports: reportsCount.data().count,
+            lastUpdate: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+    }
+
+    return NextResponse.json({
+      accepted,
+      skipped,
+      message: `Processed ${accepted} new, ${skipped} skipped`,
+    });
+  } catch (error) {
+    console.error("[Agora RSS] Error:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}

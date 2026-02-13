@@ -58,7 +58,7 @@ export interface Maintenance {
   createdAt: Date;
 }
 
-export type ReportSource = "web" | "facebook";
+export type ReportSource = "web" | "facebook" | "agora";
 
 export interface UserReport {
   id: string;
@@ -105,7 +105,7 @@ export interface StatusResponse {
   userReportsRawCount?: number; // Raw count (for threshold decision)
   userReportsByType: ReportsByType;
   userReportsOverview?: UserReportsOverview; // Grouped by station and type
-  socialReportsCount?: number; // Reports with source=facebook in last hour
+  socialReportsCount?: number; // Reports with source=facebook or agora in last hour
   recentHistory: Incident[];
 }
 

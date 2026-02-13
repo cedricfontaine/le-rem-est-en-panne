@@ -15,7 +15,7 @@ interface UserReportsCountProps {
   rawCount?: number; // Raw count (for threshold decision)
   byType?: ReportsByType;
   overview?: UserReportsOverview; // Grouped by station and type
-  socialReportsCount?: number; // Reports with source=facebook in last hour
+  socialReportsCount?: number; // Reports with source=facebook or agora in last hour
   locale?: Locale;
 }
 

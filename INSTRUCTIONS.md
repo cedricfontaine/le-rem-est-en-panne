@@ -199,12 +199,20 @@ gcloud secrets create firebase-service-account \
 # Remplacer VOTRE_TWILIO_AUTH_TOKEN par votre vrai token
 echo -n "VOTRE_TWILIO_AUTH_TOKEN" | gcloud secrets create twilio-auth-token --data-file=-
 
+# Créer le secret pour Agora RSS Cron Token (pour authentifier les requêtes Cloud Scheduler)
+# Générer un token aléatoire sécurisé (ex: openssl rand -hex 32)
+echo -n "VOTRE_AGORA_RSS_CRON_TOKEN" | gcloud secrets create agora-rss-cron-token --data-file=-
+
 # Donner accès aux secrets au compte de service Cloud Run
 gcloud secrets add-iam-policy-binding firebase-service-account \
   --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
   --role="roles/secretmanager.secretAccessor"
 
 gcloud secrets add-iam-policy-binding twilio-auth-token \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+
+gcloud secrets add-iam-policy-binding agora-rss-cron-token \
   --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
   --role="roles/secretmanager.secretAccessor"
 ```
@@ -230,7 +238,7 @@ gcloud run deploy rem-app \
   --region us-central1 \
   --allow-unauthenticated \
   --service-account rem-app@rem-status-prod.iam.gserviceaccount.com \
-  --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest" \
+  --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest" \
   --set-env-vars="NEXT_PUBLIC_BASE_URL=https://www.le-rem-est-en-panne.ca" \
   --memory 512Mi \
   --cpu 1 \
@@ -349,6 +357,50 @@ Inscrire votre numéro Twilio aux alertes SMS du REM:
 - Aller sur https://rem.info/fr/alertes
 - Choisir les lignes à surveiller
 - Entrer votre numéro Twilio
+
+---
+
+## Configuration Cloud Scheduler (Agora RSS)
+
+Cloud Scheduler appelle automatiquement l'endpoint RSS d'AgoraMTL toutes les 5 minutes pour ingérer les nouveaux posts mentionnant le REM.
+
+### 1. Activer l'API Cloud Scheduler
+
+```bash
+gcloud services enable cloudscheduler.googleapis.com
+```
+
+### 2. Créer le job Cloud Scheduler
+
+```bash
+# Récupérer le token depuis le secret
+AGORA_TOKEN=$(gcloud secrets versions access latest --secret=agora-rss-cron-token)
+
+# Créer le job (toutes les 5 minutes)
+gcloud scheduler jobs create http agora-rss-cron \
+  --location=us-central1 \
+  --schedule="*/5 * * * *" \
+  --uri="https://www.le-rem-est-en-panne.ca/api/cron/agora-rss" \
+  --http-method=GET \
+  --headers="x-agora-rss-cron-token=${AGORA_TOKEN}" \
+  --time-zone="America/Montreal" \
+  --description="Fetch AgoraMTL RSS feed every 5 minutes to ingest REM-related posts"
+```
+
+### 3. Tester le job manuellement
+
+```bash
+gcloud scheduler jobs run agora-rss-cron --location=us-central1
+```
+
+### 4. Vérifier les logs
+
+Les logs sont disponibles dans Cloud Run:
+```bash
+gcloud run services logs read rem-app --region=us-central1 --limit=50
+```
+
+Rechercher les logs avec `[Agora RSS]` pour voir les résultats de l'ingestion.
 
 ---
 
