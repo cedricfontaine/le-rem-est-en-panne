@@ -238,7 +238,7 @@ gcloud run deploy rem-app \
   --region us-central1 \
   --allow-unauthenticated \
   --service-account rem-app@rem-status-prod.iam.gserviceaccount.com \
-  --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest" \
+  --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,FACEBOOK_INGEST_TOKEN=facebook-ingest-token:latest,APIFY_API_TOKEN=apify-api-token:latest,GEMINI_API_KEY=gemini-api-key:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest" \
   --set-env-vars="NEXT_PUBLIC_BASE_URL=https://www.le-rem-est-en-panne.ca" \
   --memory 512Mi \
   --cpu 1 \
@@ -377,23 +377,37 @@ gcloud services enable cloudscheduler.googleapis.com
 AGORA_TOKEN=$(gcloud secrets versions access latest --secret=agora-rss-cron-token)
 
 # Créer le job (toutes les 5 minutes)
+# Note: Le token est passé dans l'URL comme query param pour éviter les problèmes avec les headers
 gcloud scheduler jobs create http agora-rss-cron \
   --location=us-central1 \
   --schedule="*/5 * * * *" \
-  --uri="https://www.le-rem-est-en-panne.ca/api/cron/agora-rss" \
+  --uri="https://www.le-rem-est-en-panne.ca/api/cron/agora-rss?token=${AGORA_TOKEN}" \
   --http-method=GET \
-  --headers="x-agora-rss-cron-token=${AGORA_TOKEN}" \
   --time-zone="America/Montreal" \
   --description="Fetch AgoraMTL RSS feed every 5 minutes to ingest REM-related posts"
 ```
 
-### 3. Tester le job manuellement
+### 3. Mettre à jour le job existant (si déjà créé)
+
+Si le job existe déjà mais avec une mauvaise configuration d'authentification:
+
+```bash
+# Récupérer le token depuis le secret
+AGORA_TOKEN=$(gcloud secrets versions access latest --secret=agora-rss-cron-token)
+
+# Mettre à jour le job avec le token dans l'URL
+gcloud scheduler jobs update http agora-rss-cron \
+  --location=us-central1 \
+  --uri="https://www.le-rem-est-en-panne.ca/api/cron/agora-rss?token=${AGORA_TOKEN}"
+```
+
+### 4. Tester le job manuellement
 
 ```bash
 gcloud scheduler jobs run agora-rss-cron --location=us-central1
 ```
 
-### 4. Vérifier les logs
+### 5. Vérifier les logs
 
 Les logs sont disponibles dans Cloud Run:
 ```bash
@@ -401,6 +415,45 @@ gcloud run services logs read rem-app --region=us-central1 --limit=50
 ```
 
 Rechercher les logs avec `[Agora RSS]` pour voir les résultats de l'ingestion.
+
+### 6. Dépannage - Erreur 401 (Unauthorized)
+
+Si vous obtenez une erreur 401, vérifiez:
+
+1. **Vérifier que le secret existe et contient le bon token:**
+   ```bash
+   gcloud secrets versions access latest --secret=agora-rss-cron-token
+   ```
+
+2. **Vérifier que Cloud Run a bien le secret configuré:**
+   ```bash
+   gcloud run services describe rem-app --region=us-central1 --format="value(spec.template.spec.containers[0].env)"
+   ```
+   Vous devriez voir `AGORA_RSS_CRON_TOKEN` dans la liste.
+
+3. **Vérifier que le token dans Cloud Scheduler correspond au secret:**
+   ```bash
+   # Token dans le secret
+   SECRET_TOKEN=$(gcloud secrets versions access latest --secret=agora-rss-cron-token)
+   echo "Secret token: $SECRET_TOKEN"
+   
+   # Token dans Cloud Scheduler (extrait de l'URL)
+   gcloud scheduler jobs describe agora-rss-cron --location=us-central1 --format="value(httpTarget.uri)"
+   ```
+   Les deux doivent être identiques.
+
+4. **Si le secret n'est pas configuré dans Cloud Run, redéployer:**
+   ```bash
+   gcloud run deploy rem-app \
+     --image northamerica-northeast1-docker.pkg.dev/rem-status-prod/rem-images/rem-app:latest \
+     --region us-central1 \
+     --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest"
+   ```
+
+5. **Vérifier les logs Cloud Run pour voir le message d'erreur détaillé:**
+   ```bash
+   gcloud run services logs read rem-app --region=us-central1 --limit=20 | grep "Agora RSS"
+   ```
 
 ---
 

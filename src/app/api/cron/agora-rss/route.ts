@@ -30,8 +30,15 @@ export async function GET(request: NextRequest) {
     const token = getCronToken(request);
     const expectedToken = process.env.AGORA_RSS_CRON_TOKEN;
 
-    if (!expectedToken || token !== expectedToken) {
-      console.error("[Agora RSS] Unauthorized request");
+    if (!expectedToken) {
+      console.error("[Agora RSS] AGORA_RSS_CRON_TOKEN environment variable not set");
+      return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
+    }
+
+    if (!token || token !== expectedToken) {
+      console.error(
+        `[Agora RSS] Unauthorized request - token received: ${token ? "yes" : "no"}, expected: ${expectedToken ? "yes" : "no"}`
+      );
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
