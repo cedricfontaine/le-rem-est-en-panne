@@ -114,7 +114,17 @@ gcloud projects add-iam-policy-binding rem-status-prod \
 
 **Result**: Contact form data can only be consulted via the Firebase/Firestore console (or a future, strictly protected admin tool), not via the website or its APIs.
 
-### 9. Facebook Ingest Webhook and Gemini API ✅ Documented
+### 9. **Origin/Referer check for public forms** ✅ Implemented
+
+**Issue**: `POST /api/report` and `POST /api/contact` could be called from any origin (other sites, scripts), increasing abuse and cost risk.
+
+**Solution**:
+- **`src/lib/allowed-origin.ts`**: Helper `isAllowedOriginOrReferer(request)` checks that the request’s `Origin` header equals the allowed base URL, or that the `Referer` header starts with that base URL.
+- **Allowed base URL**: From `NEXT_PUBLIC_BASE_URL` (e.g. `https://www.le-rem-est-en-panne.ca`). If not set, the check is skipped (e.g. local dev without env).
+- **Applied to**: `POST /api/report` and `POST /api/contact`. Requests that fail the check receive `403 Forbidden`.
+- **Note**: Origin/Referer can be spoofed by non-browser clients; this mainly blocks cross-site usage from browsers. Rate limiting and “one report per IP per hour” remain the main protections.
+
+### 10. Facebook Ingest Webhook and Gemini API ✅ Documented
 
 **Facebook ingest (Apify webhook)**:
 - The endpoint `POST /api/ingest/facebook` is protected by a shared secret token.
@@ -137,8 +147,9 @@ gcloud projects add-iam-policy-binding rem-status-prod \
 5. ✅ **Query Filtering**: Strict filters limit log access scope
 6. ✅ **Error Handling**: No sensitive information in error responses
 7. ✅ **Contact Data**: Form data stored in Firestore; no API exposes message content (admin sees count only)
-8. ✅ **Facebook Ingest**: Webhook protected by token (`FACEBOOK_INGEST_TOKEN` / `APIFY_WEBHOOK_TOKEN`); no post URL or author stored
-9. ✅ **Gemini API**: `GEMINI_API_KEY` used only server-side in ingest route; never exposed to client
+8. ✅ **Origin/Referer**: `POST /api/report` and `POST /api/contact` require Origin or Referer to match `NEXT_PUBLIC_BASE_URL`
+9. ✅ **Facebook Ingest**: Webhook protected by token (`FACEBOOK_INGEST_TOKEN` / `APIFY_WEBHOOK_TOKEN`); no post URL or author stored
+10. ✅ **Gemini API**: `GEMINI_API_KEY` used only server-side in ingest route; never exposed to client
 
 ## Recommendations for Production
 

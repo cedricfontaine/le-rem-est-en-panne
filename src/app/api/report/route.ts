@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
 import type { ReportRequest, ReportResponse, ReportType } from "@/lib/types";
 
 // Simple in-memory rate limiting (per instance)
@@ -65,6 +66,14 @@ export async function POST(request: NextRequest) {
           message: "Too many requests. Please try again later.",
         } as ReportResponse,
         { status: 429 }
+      );
+    }
+
+    // Require request from allowed origin (same site)
+    if (!isAllowedOriginOrReferer(request)) {
+      return NextResponse.json(
+        { success: false, message: "Forbidden" } as ReportResponse,
+        { status: 403 }
       );
     }
 

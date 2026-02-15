@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
+import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
 
 const rateLimitMap = new Map<string, number[]>();
 const RATE_LIMIT_WINDOW = 60 * 60 * 1000; // 1 hour
@@ -43,6 +44,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { success: false, message: "Too many requests. Please try again later." },
         { status: 429 }
+      );
+    }
+
+    if (!isAllowedOriginOrReferer(request)) {
+      return NextResponse.json(
+        { success: false, message: "Forbidden" },
+        { status: 403 }
       );
     }
 
