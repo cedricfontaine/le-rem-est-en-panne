@@ -203,6 +203,11 @@ echo -n "VOTRE_TWILIO_AUTH_TOKEN" | gcloud secrets create twilio-auth-token --da
 # Générer un token aléatoire sécurisé (ex: openssl rand -hex 32)
 echo -n "VOTRE_AGORA_RSS_CRON_TOKEN" | gcloud secrets create agora-rss-cron-token --data-file=-
 
+# Créer le secret pour la clé API Status (apps tierces, ex. iOS)
+# Générer une clé : openssl rand -hex 24
+# (Si vous n'utilisez pas encore d'app tierce, une valeur factice suffit ; le CI exige que le secret existe.)
+echo -n "VOTRE_STATUS_API_KEY" | gcloud secrets create status-api-key --data-file=-
+
 # Donner accès aux secrets au compte de service Cloud Run
 gcloud secrets add-iam-policy-binding firebase-service-account \
   --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
@@ -213,6 +218,10 @@ gcloud secrets add-iam-policy-binding twilio-auth-token \
   --role="roles/secretmanager.secretAccessor"
 
 gcloud secrets add-iam-policy-binding agora-rss-cron-token \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+
+gcloud secrets add-iam-policy-binding status-api-key \
   --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
   --role="roles/secretmanager.secretAccessor"
 ```
@@ -238,7 +247,7 @@ gcloud run deploy rem-app \
   --region us-central1 \
   --allow-unauthenticated \
   --service-account rem-app@rem-status-prod.iam.gserviceaccount.com \
-  --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,FACEBOOK_INGEST_TOKEN=facebook-ingest-token:latest,APIFY_API_TOKEN=apify-api-token:latest,GEMINI_API_KEY=gemini-api-key:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest" \
+  --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,FACEBOOK_INGEST_TOKEN=facebook-ingest-token:latest,APIFY_API_TOKEN=apify-api-token:latest,GEMINI_API_KEY=gemini-api-key:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest,STATUS_API_KEY=status-api-key:latest" \
   --set-env-vars="NEXT_PUBLIC_BASE_URL=https://www.le-rem-est-en-panne.ca" \
   --memory 512Mi \
   --cpu 1 \
@@ -447,7 +456,7 @@ Si vous obtenez une erreur 401, vérifiez:
    gcloud run deploy rem-app \
      --image northamerica-northeast1-docker.pkg.dev/rem-status-prod/rem-images/rem-app:latest \
      --region us-central1 \
-     --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest"
+     --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest,STATUS_API_KEY=status-api-key:latest"
    ```
 
 5. **Vérifier les logs Cloud Run pour voir le message d'erreur détaillé:**
@@ -680,6 +689,105 @@ Pour une meilleure apparence sur l’écran d’accueil, ajoutez dans `public/` 
 - `icon-512.png` (512×512 px)
 
 Sans ces fichiers, le favicon est utilisé et l’ajout à l’écran d’accueil fonctionne quand même.
+
+---
+
+## API Status pour applications tierces (ex. iOS)
+
+L’endpoint **GET** `https://www.le-rem-est-en-panne.ca/api/status` (ou votre `NEXT_PUBLIC_BASE_URL/api/status`) retourne le statut REM en JSON. Il est protégé par **rate limiting** :
+
+- **Sans clé** : 120 requêtes/minute par IP (suffisant pour le site web).
+- **Avec clé API** : 200 requêtes/minute par clé (pour une app dédiée).
+
+### Activer une clé pour l’app iOS
+
+1. **Créer le secret dans Google Cloud** (une seule fois), puis le déploiement CI l’injecte automatiquement :
+   ```bash
+   # Générer une clé (ex. 24 bytes en hex)
+   openssl rand -hex 24
+
+   # Créer le secret (remplacer par la valeur générée ci‑dessus)
+   echo -n "LA_CLE_GENEREE" | gcloud secrets create status-api-key --data-file=-
+
+   # Donner accès au compte de service Cloud Run
+   gcloud secrets add-iam-policy-binding status-api-key \
+     --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+     --role="roles/secretmanager.secretAccessor"
+   ```
+   Le workflow GitHub (`.github/workflows/deploy.yml`) utilise déjà `STATUS_API_KEY=status-api-key:latest` dans `--set-secrets` ; au prochain déploiement la clé sera disponible.
+
+2. **Transmettre la clé au développeur de l’app**. L’app doit l’envoyer à chaque requête :
+   - En-tête : **`Authorization: Bearer <STATUS_API_KEY>`**
+   - Ou en-tête : **`X-Status-API-Key: <STATUS_API_KEY>`**
+
+3. **Recommandations pour l’app** : ne pas poller plus d’une fois toutes les 15–30 secondes pour rester sous la limite et limiter la charge. En cas d’abus ou de clé compromise, changer `STATUS_API_KEY` et mettre à jour l’app.
+
+### Exemples cURL et réponse API
+
+**Requête sans clé (navigateur, script basique) :**
+```bash
+curl -s "https://www.le-rem-est-en-panne.ca/api/status"
+```
+
+**Requête avec clé API (Bearer) :**
+```bash
+curl -s -H "Authorization: Bearer VOTRE_STATUS_API_KEY" \
+  "https://www.le-rem-est-en-panne.ca/api/status"
+```
+
+**Requête avec clé API (header dédié) :**
+```bash
+curl -s -H "X-Status-API-Key: VOTRE_STATUS_API_KEY" \
+  "https://www.le-rem-est-en-panne.ca/api/status"
+```
+
+**En cas de rate limit (429) :**
+```json
+{"error":"Too many requests"}
+```
+
+**Exemple de réponse réussie (200) :**
+```json
+{
+  "status": {
+    "globalStatus": "ok",
+    "hasActiveIncident": false,
+    "hasActiveMaintenance": true,
+    "activeIncidentsCount": 0,
+    "activeMaintenancesCount": 1,
+    "activeUserReports": 2,
+    "affectedSections": ["cote-de-liesse_montpellier", "montpellier_du-ruisseau"],
+    "lastUpdate": "2026-02-15T14:30:00.000Z"
+  },
+  "activeIncidents": [],
+  "activeMaintenances": [
+    {
+      "id": "abc123",
+      "title": { "fr": "Interruption planifiée", "en": "Planned interruption" },
+      "description": { "fr": "Interruption entre Côte-de-Liesse et Deux-Montagnes. Navettes disponibles.", "en": "Interruption between Côte-de-Liesse and Deux-Montagnes. Shuttles available." },
+      "affectedSections": ["cote-de-liesse_montpellier", "montpellier_du-ruisseau"],
+      "affectedStations": ["cote-de-liesse", "montpellier", "deux-montagnes"],
+      "startDate": "2026-02-15T02:00:00.000Z",
+      "endDate": "2026-02-15T10:30:00.000Z",
+      "isActive": true,
+      "createdAt": "2026-02-01T12:00:00.000Z"
+    }
+  ],
+  "userReportsCount": 2,
+  "userReportsRawCount": 2,
+  "userReportsByType": { "panne": 1, "retard": 1, "autre": 0 },
+  "userReportsOverview": {
+    "cote-de-liesse": { "panne": 1, "retard": 0, "autre": 0 },
+    "general": { "panne": 0, "retard": 1, "autre": 0 }
+  },
+  "socialReportsCount": 0,
+  "recentHistory": []
+}
+```
+
+- **`status.globalStatus`** : `"ok"` | `"perturbation"` | `"panne"` | `"maintenance"`.
+- **`status.affectedSections`** : identifiants de tronçons (ex. `cote-de-liesse_montpellier`) à afficher sur la carte.
+- **`activeIncidents`** / **`activeMaintenances`** : listes détaillées ; les dates sont en ISO 8601 (UTC).
 
 ---
 

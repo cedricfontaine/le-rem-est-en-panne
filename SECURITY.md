@@ -138,6 +138,15 @@ gcloud projects add-iam-policy-binding rem-status-prod \
 - **Environment variable**: `GEMINI_API_KEY`. Use a server-side-only key; never expose it to the client or in frontend code.
 - The key is used only in the ingest route (`src/app/api/ingest/facebook/route.ts`). Prefer a restricted API key (e.g. by IP or referrer) if your provider supports it.
 
+### 11. **Status API (GET /api/status)** ✅ Protected
+
+**Issue**: The status endpoint is public; third-party apps (e.g. iOS) could poll it without limit, increasing Firestore/CPU cost.
+
+**Solution**:
+- **Rate limiting**: 120 requests/minute per IP for anonymous callers (e.g. web). 200 requests/minute per API key when a valid key is sent.
+- **Optional API key**: Set `STATUS_API_KEY` in env. Clients (e.g. iOS app) send it via `Authorization: Bearer <key>` or header `X-Status-API-Key: <key>`. Requests with a valid key are rate-limited by key instead of IP (higher quota for the app). If the key is not set, only IP rate limiting applies.
+- **Usage for iOS**: Generate a random secret, set it as `STATUS_API_KEY` on the server, and give it to the app developer. The app should send it on every request. If the key is leaked, rotate `STATUS_API_KEY` and update the app. Recommend polling at most every 15–30 seconds to stay within limits.
+
 ## Current Security Measures
 
 1. ✅ **IP Hashing**: All IPs are hashed immediately upon extraction
@@ -150,6 +159,7 @@ gcloud projects add-iam-policy-binding rem-status-prod \
 8. ✅ **Origin/Referer**: `POST /api/report` and `POST /api/contact` require Origin or Referer to match `NEXT_PUBLIC_BASE_URL`
 9. ✅ **Facebook Ingest**: Webhook protected by token (`FACEBOOK_INGEST_TOKEN` / `APIFY_WEBHOOK_TOKEN`); no post URL or author stored
 10. ✅ **Gemini API**: `GEMINI_API_KEY` used only server-side in ingest route; never exposed to client
+11. ✅ **Status API**: Rate limit by IP (120/min) and optional `STATUS_API_KEY` for apps (200/min per key)
 
 ## Recommendations for Production
 

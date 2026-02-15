@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "crypto";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import type {
   CurrentStatus,
@@ -12,8 +13,59 @@ import type {
 export const dynamic = "force-dynamic";
 export const revalidate = 10; // Cache for 10 seconds
 
-export async function GET() {
+// Rate limiting: by IP for anonymous (e.g. web), by API key for apps
+const statusRateLimitByIP = new Map<string, number[]>();
+const statusRateLimitByKey = new Map<string, number[]>();
+const STATUS_RATE_WINDOW_MS = 60 * 1000; // 1 minute
+const MAX_REQUESTS_PER_IP = 120; // ~2/sec, enough for aggressive polling
+const MAX_REQUESTS_PER_KEY = 200; // per key (e.g. iOS app) per minute
+
+function hashIdentifier(value: string): string {
+  return createHash("sha256").update(value).digest("hex").substring(0, 16);
+}
+
+function getClientIP(request: NextRequest): string {
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  if (forwardedFor) return forwardedFor.split(",")[0].trim();
+  const realIP = request.headers.get("x-real-ip");
+  if (realIP) return realIP;
+  return "unknown";
+}
+
+function getStatusAPIKey(request: NextRequest): string | null {
+  const auth = request.headers.get("authorization");
+  if (auth?.startsWith("Bearer ")) return auth.slice(7).trim() || null;
+  const header = request.headers.get("x-status-api-key");
+  if (header) return header.trim() || null;
+  return null;
+}
+
+function isStatusRateLimited(identifier: string, byKey: boolean): boolean {
+  const map = byKey ? statusRateLimitByKey : statusRateLimitByIP;
+  const limit = byKey ? MAX_REQUESTS_PER_KEY : MAX_REQUESTS_PER_IP;
+  const now = Date.now();
+  const times = map.get(identifier) ?? [];
+  const recent = times.filter((t) => now - t < STATUS_RATE_WINDOW_MS);
+  if (recent.length >= limit) return true;
+  recent.push(now);
+  map.set(identifier, recent);
+  return false;
+}
+
+export async function GET(request: NextRequest) {
   try {
+    const apiKey = getStatusAPIKey(request);
+    const expectedKey = process.env.STATUS_API_KEY?.trim() || null;
+    const hasValidKey = !!expectedKey && !!apiKey && apiKey === expectedKey;
+
+    const identifier = hasValidKey ? hashIdentifier(apiKey) : hashIdentifier(getClientIP(request));
+    if (isStatusRateLimited(identifier, hasValidKey)) {
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429 }
+      );
+    }
+
     const db = getDb();
     const now = new Date();
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
