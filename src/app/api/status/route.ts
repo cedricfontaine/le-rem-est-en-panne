@@ -284,8 +284,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Override: many community reports (≥20 in last hour) → show intermediate "manyReports" (No but many reports)
-    const USER_REPORTS_MANY_THRESHOLD = 20;
+    // Override: many community reports (≥15 in last hour) → show intermediate "manyReports" (Maybe)
+    const USER_REPORTS_MANY_THRESHOLD = 15;
     if (globalStatus === "ok" && rawReportsCount >= USER_REPORTS_MANY_THRESHOLD) {
       globalStatus = "manyReports";
       lastSignificantChange = now;
