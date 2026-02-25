@@ -8,6 +8,7 @@ interface ReportsByType {
   panne: number;
   retard: number;
   autre: number;
+  portes: number;
 }
 
 interface UserReportsCountProps {
@@ -51,6 +52,7 @@ export default function UserReportsCount({
             panne: t("panne"),
             retard: t("retard"),
             autre: t("autre"),
+            portes: t("portes"),
           };
           overviewItems.push({
             station: stationName,
@@ -84,8 +86,8 @@ export default function UserReportsCount({
           </div>
         </div>
         
-        {byType && (byType.panne > 0 || byType.retard > 0) && (
-          <div className="flex gap-2">
+        {byType && (byType.panne > 0 || byType.retard > 0 || byType.portes > 0) && (
+          <div className="flex gap-2 flex-wrap">
             {byType.panne > 0 && (
               <span className="inline-flex items-center gap-1 bg-red-100 text-red-800 text-xs font-medium px-2 py-1 rounded-full">
                 🚫 {byType.panne}
@@ -94,6 +96,11 @@ export default function UserReportsCount({
             {byType.retard > 0 && (
               <span className="inline-flex items-center gap-1 bg-orange-100 text-orange-800 text-xs font-medium px-2 py-1 rounded-full">
                 ⏱️ {byType.retard}
+              </span>
+            )}
+            {byType.portes > 0 && (
+              <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-800 text-xs font-medium px-2 py-1 rounded-full">
+                🚪 {byType.portes}
               </span>
             )}
           </div>

@@ -8,7 +8,7 @@ import type { Locale } from "@/lib/types";
 
 interface UserReport {
   id: string;
-  type: "panne" | "retard" | "autre";
+  type: "panne" | "retard" | "autre" | "portes";
   stationId: string | null;
   timestamp: string;
   ipHash: string;
@@ -23,6 +23,7 @@ interface ReportsResponse {
     panne: number;
     retard: number;
     autre: number;
+    portes: number;
   };
   reports: UserReport[];
 }
@@ -136,6 +137,7 @@ export default function AdminReportsPage() {
       panne: "Panne complète",
       retard: "Retard important",
       autre: "Autre problème",
+      portes: "Portes ne s'ouvrent pas",
     };
     return labels[type] || type;
   };
@@ -145,6 +147,7 @@ export default function AdminReportsPage() {
       panne: "bg-red-100 text-red-800",
       retard: "bg-amber-100 text-amber-800",
       autre: "bg-gray-100 text-gray-800",
+      portes: "bg-sky-100 text-sky-800",
     };
     return colors[type] || "bg-gray-100 text-gray-800";
   };
@@ -239,6 +242,10 @@ export default function AdminReportsPage() {
               <div className="flex items-center gap-2">
                 <span className="text-sm text-gray-600">⏱️ Retard:</span>
                 <span className="text-xl font-semibold text-amber-600">{data.byType.retard}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-600">🚪 Portes:</span>
+                <span className="text-xl font-semibold text-sky-600">{data.byType.portes}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-gray-600">❓ Autre:</span>

@@ -41,6 +41,14 @@ const STATUS_CONFIG = {
     icon: "✓",
     pulseClass: "",
   },
+  manyReports: {
+    text: "maybe",
+    description: "manyReports",
+    bgClass: "bg-amber-400",
+    iconBg: "bg-amber-500",
+    icon: "!",
+    pulseClass: "",
+  },
 };
 
 export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) {
@@ -74,6 +82,8 @@ export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) 
         return t("since");
       case "maintenance":
         return t("started");
+      case "manyReports":
+        return t("lastUpdate");
       default:
         return t("lastUpdate");
     }

@@ -11,7 +11,7 @@ export interface ParsedPost {
   stationId: string | null;
 }
 
-const VALID_TYPES: ReportType[] = ["panne", "retard", "autre"];
+const VALID_TYPES: ReportType[] = ["panne", "retard", "autre", "portes"];
 const VALID_TYPES_OR_SKIP: ParsedPostType[] = [...VALID_TYPES, "skip"];
 
 const STATION_IDS_LIST = REM_STATION_IDS.split(", ");
@@ -78,6 +78,7 @@ export async function parseFacebookPostWithGemini(
 3. CATEGORIZE (only if there is a current problem):
    - "panne": Total service stoppage (e.g., "Le REM ne bouge plus").
    - "retard": Slow movement or waiting on platform. Include: "Ralentissement de service", "ralentissement", delays, "on a dû sortir du train", "sortir pour le vider", long wait.
+   - "portes": Doors not opening (e.g. "Les portes ne s'ouvrent pas", "portes ne s'ouvrent pas", "doors won't open").
    - "autre": Train-specific issues (e.g., "Train too full to board", "Emergency brake pulled").
    When the post mentions "Entre les stations X et Y" or "entre les stations X", extract the first station as stationId (e.g. "Côte-de-Liesse" -> "cote-de-liesse").
 
@@ -85,12 +86,12 @@ export async function parseFacebookPostWithGemini(
 - "Escalator broken at McGill" -> {"type": "skip", "stationId": "mcgill"}
 - "Why is there no bus at Brossard?" -> {"type": "skip", "stationId": "brossard"}
 - "The moon looks great from the train" -> {"type": "skip", "stationId": null}
-- "Door broken at Canora" / "aucune porte n'ouvre" (doors = station infrastructure) -> skip, extract stationId
+- "Elevator out of service at Canora" (elevator = station infrastructure) -> skip, extract stationId
 - "16:30 Gare Centrale 16:45 Du Ruisseau" (schedule/trip) -> skip, extract stationId
 - "bus jusqu'à la station Panama" (question) -> skip, stationId: "panama"
 - "Service normal sur l'ensemble du réseau, dans les deux directions" (incident over, back to normal) -> skip, stationId: null or extract if station mentioned
 
-Given the post text below, reply with a single JSON object only: {"type": "panne"|"retard"|"autre"|"skip", "stationId": "<id>|null"}. When in doubt, use "skip". ALWAYS extract stationId when a REM station is mentioned. Valid stationIds: ${REM_STATION_IDS}.`,
+Given the post text below, reply with a single JSON object only: {"type": "panne"|"retard"|"autre"|"portes"|"skip", "stationId": "<id>|null"}. When in doubt, use "skip". ALWAYS extract stationId when a REM station is mentioned. Valid stationIds: ${REM_STATION_IDS}.`,
     });
 
     const userMessage = `Post text:\n${text.substring(0, 2000)}`;

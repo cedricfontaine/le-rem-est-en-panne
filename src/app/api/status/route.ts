@@ -161,7 +161,7 @@ export async function GET(request: NextRequest) {
       .where("timestamp", ">=", oneHourAgo)
       .get();
 
-    const userReportsByType = { panne: 0, retard: 0, autre: 0 }; // Raw count by type (for display)
+    const userReportsByType = { panne: 0, retard: 0, autre: 0, portes: 0 }; // Raw count by type (for display)
     const rawReportsCount = reportsSnap.size; // Count without weight for display threshold
     
     // Group reports by station and type for overview
@@ -171,7 +171,7 @@ export async function GET(request: NextRequest) {
 
     reportsSnap.docs.forEach((doc) => {
       const data = doc.data();
-      const type = data.type as "panne" | "retard" | "autre";
+      const type = data.type as "panne" | "retard" | "autre" | "portes";
       const stationId = data.stationId || "general";
 
       if (data.source === "facebook" || data.source === "agora") {
@@ -185,7 +185,7 @@ export async function GET(request: NextRequest) {
 
       // Group by station and type (raw count, not weighted)
       if (!reportsByStationAndType[stationId]) {
-        reportsByStationAndType[stationId] = { panne: 0, retard: 0, autre: 0 };
+        reportsByStationAndType[stationId] = { panne: 0, retard: 0, autre: 0, portes: 0 };
       }
       if (type && reportsByStationAndType[stationId].hasOwnProperty(type)) {
         reportsByStationAndType[stationId][type as keyof typeof reportsByStationAndType[string]]++;
@@ -282,6 +282,13 @@ export async function GET(request: NextRequest) {
           lastSignificantChange = justEndedMaintenance.endDate.toDate();
         }
       }
+    }
+
+    // Override: many community reports (≥20 in last hour) → show intermediate "manyReports" (No but many reports)
+    const USER_REPORTS_MANY_THRESHOLD = 20;
+    if (globalStatus === "ok" && rawReportsCount >= USER_REPORTS_MANY_THRESHOLD) {
+      globalStatus = "manyReports";
+      lastSignificantChange = now;
     }
 
     status.globalStatus = globalStatus;

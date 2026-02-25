@@ -7,7 +7,7 @@ import { parseFacebookPostWithGemini } from "@/lib/facebook-post-parser";
 import { extractRssItemText, mentionsREM } from "@/lib/rss-helper";
 import type { ReportType } from "@/lib/types";
 
-const VALID_TYPES: ReportType[] = ["panne", "retard", "autre"];
+const VALID_TYPES: ReportType[] = ["panne", "retard", "autre", "portes"];
 const MAX_POST_AGE_MS = 60 * 60 * 1000; // 1 hour – only ingest posts this fresh
 const TEXT_PREVIEW_LEN = 80;
 const AGORA_RSS_URL = "https://forum.agoramtl.com/t/transport-en-commun-etat-du-service/9818.rss";

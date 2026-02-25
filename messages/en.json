@@ -8,12 +8,14 @@
     "retry": "Try again",
     "yes": "YES",
     "no": "NO",
+    "maybe": "MAYBE",
     "maintenance": "MAINTENANCE",
     "disrupted": "DISRUPTED",
     "down": "The REM is down",
     "ok": "The REM is running normally",
     "maintenanceActive": "The REM is under planned maintenance",
     "disruption": "REM service is disrupted",
+    "manyReports": "Many reports in the last hour",
     "lastUpdate": "Last update",
     "since": "Since",
     "started": "Started"
@@ -47,7 +49,8 @@
     "types": {
       "panne": "Complete outage",
       "retard": "Major delay",
-      "autre": "Other issue"
+      "autre": "Other issue",
+      "portes": "Doors not opening"
     }
   },
   "community": {
@@ -62,7 +65,8 @@
     "general": "General",
     "panne": "Outage",
     "retard": "Delay",
-    "autre": "Other"
+    "autre": "Other",
+    "portes": "Doors"
   },
   "history": {
     "title": "Last 7 days history",

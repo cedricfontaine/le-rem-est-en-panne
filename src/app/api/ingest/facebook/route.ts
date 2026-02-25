@@ -5,7 +5,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { parseFacebookPostWithGemini } from "@/lib/facebook-post-parser";
 import type { ReportType } from "@/lib/types";
 
-const VALID_TYPES: ReportType[] = ["panne", "retard", "autre"];
+const VALID_TYPES: ReportType[] = ["panne", "retard", "autre", "portes"];
 const MAX_POST_AGE_MS = 60 * 60 * 1000; // 1 hour – only ingest posts this fresh
 const TEXT_PREVIEW_LEN = 80;
 

@@ -25,6 +25,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
   const reportTypes: { value: ReportType; label: string; icon: string }[] = [
     { value: "panne", label: t("types.panne"), icon: "🚫" },
     { value: "retard", label: t("types.retard"), icon: "⏱️" },
+    { value: "portes", label: t("types.portes"), icon: "🚪" },
     { value: "autre", label: t("types.autre"), icon: "❓" },
   ];
 
@@ -193,7 +194,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
           <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
             <h4 className="font-semibold text-gray-900">{t("selectStation")}</h4>
             <p className="text-sm text-gray-500 mt-1">
-              {selectedType === "panne" ? t("types.panne") : t("types.retard")}
+              {selectedType ? t(`types.${selectedType}`) : ""}
             </p>
           </div>
           <div className="p-4 max-h-64 overflow-y-auto space-y-1">

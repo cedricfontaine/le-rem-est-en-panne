@@ -88,6 +88,7 @@ export async function GET(request: Request) {
       panne: reports.filter((r) => r.type === "panne").length,
       retard: reports.filter((r) => r.type === "retard").length,
       autre: reports.filter((r) => r.type === "autre").length,
+      portes: reports.filter((r) => r.type === "portes").length,
     };
 
     return NextResponse.json({

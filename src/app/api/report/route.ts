@@ -50,7 +50,7 @@ function getClientIP(request: NextRequest): string {
   return "unknown";
 }
 
-const VALID_REPORT_TYPES: ReportType[] = ["panne", "retard", "autre"];
+const VALID_REPORT_TYPES: ReportType[] = ["panne", "retard", "autre", "portes"];
 
 export async function POST(request: NextRequest) {
   try {

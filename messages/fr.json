@@ -8,12 +8,14 @@
     "retry": "Réessayer",
     "yes": "OUI",
     "no": "NON",
+    "maybe": "PEUT-ÊTRE",
     "maintenance": "MAINTENANCE",
     "disrupted": "PERTURBÉ",
     "down": "Le REM est en panne",
     "ok": "Le REM fonctionne normalement",
     "maintenanceActive": "Le REM est en maintenance planifiée",
     "disruption": "Le service du REM est perturbé",
+    "manyReports": "Nombreux signalements dans la dernière heure",
     "lastUpdate": "Dernière mise à jour",
     "since": "Depuis",
     "started": "Début"
@@ -47,7 +49,8 @@
     "types": {
       "panne": "Panne complète",
       "retard": "Retard important",
-      "autre": "Autre problème"
+      "autre": "Autre problème",
+      "portes": "Portes ne s'ouvrent pas"
     }
   },
   "community": {
@@ -62,7 +65,8 @@
     "general": "Général",
     "panne": "Panne",
     "retard": "Retard",
-    "autre": "Autre"
+    "autre": "Autre",
+    "portes": "Portes"
   },
   "history": {
     "title": "Historique des 7 derniers jours",

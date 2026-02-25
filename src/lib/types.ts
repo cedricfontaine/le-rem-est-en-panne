@@ -2,11 +2,11 @@ export type Locale = "fr" | "en";
 
 export type Branch = "sud" | "tronc" | "ouest" | "deux-montagnes";
 
-export type GlobalStatus = "ok" | "perturbation" | "panne" | "maintenance";
+export type GlobalStatus = "ok" | "perturbation" | "panne" | "maintenance" | "manyReports";
 
 export type IncidentType = "panne" | "perturbation" | "reprise";
 
-export type ReportType = "panne" | "retard" | "autre";
+export type ReportType = "panne" | "retard" | "autre" | "portes";
 
 export interface LocalizedString {
   fr: string;
@@ -87,6 +87,7 @@ export interface ReportsByType {
   panne: number;
   retard: number;
   autre: number;
+  portes: number;
 }
 
 export interface UserReportsOverview {
@@ -94,6 +95,7 @@ export interface UserReportsOverview {
     panne: number;
     retard: number;
     autre: number;
+    portes: number;
   };
 }
 
