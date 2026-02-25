@@ -3,9 +3,9 @@ FROM node:25-alpine AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
-# Copy package files
-COPY package.json ./
-RUN npm install --omit=dev
+# Copy package files (lock file for reproducible installs, avoids registry 403 on transitive deps)
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
 # Stage 2: Builder
 FROM node:25-alpine AS builder
@@ -15,9 +15,9 @@ WORKDIR /app
 ARG BUILD_COMMIT_SHA=unknown
 ARG BUILD_TIME=unknown
 
-# Copy all dependencies (including dev for build)
-COPY package.json ./
-RUN npm install
+# Copy package files and install (npm ci uses lock file, more reliable in Docker/CI)
+COPY package.json package-lock.json ./
+RUN npm ci
 
 # Copy source code
 COPY . .
