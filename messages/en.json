@@ -69,6 +69,7 @@
     "noIncidents": "No incidents this week",
     "reportsByHourTitle": "Reports by hour",
     "reportsInHour": "{count} reports",
+    "communityLabel": "Community",
     "incident": "Incident",
     "resolved": "Resolved",
     "ongoing": "Ongoing",

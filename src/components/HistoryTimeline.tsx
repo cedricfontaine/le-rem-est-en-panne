@@ -1,0 +1,139 @@
+"use client";
+
+import { useTranslations, useLocale } from "next-intl";
+import type { Incident, ReportsByHourEntry, Locale } from "@/lib/types";
+import { IncidentRow } from "@/components/IncidentList";
+
+/** Antenna / broadcast icon to indicate community-sourced reports */
+function CommunityIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"
+      />
+    </svg>
+  );
+}
+
+type TimelineItem =
+  | { kind: "communityReports"; date: Date; hour: string; count: number }
+  | { kind: "incident"; date: Date; incident: Incident };
+
+interface HistoryTimelineProps {
+  reportsByHour: ReportsByHourEntry[];
+  recentHistory: Incident[];
+  locale?: Locale;
+}
+
+export default function HistoryTimeline({
+  reportsByHour,
+  recentHistory,
+  locale: localeProp,
+}: HistoryTimelineProps) {
+  const t = useTranslations("history");
+  const locale = (useLocale() as Locale) || localeProp || "fr";
+
+  const formatDate = (date: Date) => {
+    return new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  };
+
+  const formatDuration = (start: Date, end: Date | null) => {
+    if (!end) return t("ongoing");
+    const diff = end.getTime() - start.getTime();
+    const minutes = Math.floor(diff / (1000 * 60));
+    const hours = Math.floor(minutes / 60);
+    if (hours > 0) return `${hours}h ${minutes % 60}min`;
+    return `${minutes}min`;
+  };
+
+  const items: TimelineItem[] = [
+    ...reportsByHour.map(({ hour, count }) => ({
+      kind: "communityReports" as const,
+      date: new Date(hour),
+      hour,
+      count,
+    })),
+    ...recentHistory.map((incident) => ({
+      kind: "incident" as const,
+      date: incident.timestamp instanceof Date ? incident.timestamp : new Date(incident.timestamp),
+      incident,
+    })),
+  ].sort((a, b) => b.date.getTime() - a.date.getTime());
+
+  if (items.length === 0) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8 text-center animate-slide-up">
+        <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <p className="text-gray-500 font-medium">{t("noIncidents")}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden animate-slide-up">
+      <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
+        <h3 className="font-semibold text-gray-900">{t("title")}</h3>
+      </div>
+      <div className="divide-y divide-gray-100">
+        {items.map((item) => {
+          if (item.kind === "communityReports") {
+            return (
+              <div
+                key={item.hour}
+                className="flex items-center justify-between gap-4 px-5 py-4 bg-sky-50/60"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="flex-shrink-0 w-9 h-9 rounded-full bg-sky-100 flex items-center justify-center text-sky-600"
+                    title={t("communityLabel")}
+                  >
+                    <CommunityIcon className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="text-xs font-medium text-sky-800 uppercase tracking-wide">
+                      {t("communityLabel")}
+                    </span>
+                    <p className="text-gray-700 text-sm font-medium truncate">
+                      {t("reportsInHour", { count: item.count })}
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs text-gray-500 flex-shrink-0">
+                  {formatDate(item.date)}
+                </span>
+              </div>
+            );
+          }
+          return (
+            <IncidentRow
+              key={item.incident.id}
+              incident={item.incident}
+              showActive={false}
+              formatDate={formatDate}
+              formatDuration={formatDuration}
+              locale={locale}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
