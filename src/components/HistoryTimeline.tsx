@@ -95,7 +95,7 @@ export default function HistoryTimeline({
     return `${minutes}min`;
   };
 
-  const items: TimelineItem[] = [
+  const sortedItems: TimelineItem[] = [
     ...reportsByHour.map(({ hour, count, firstAt, lastAt }) => ({
       kind: "communityReports" as const,
       date: new Date(hour),
@@ -110,6 +110,50 @@ export default function HistoryTimeline({
       incident,
     })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
+
+  // Merge consecutive community report rows into one (same block, no incident in between)
+  const items: TimelineItem[] = [];
+  let communityRun: Extract<TimelineItem, { kind: "communityReports" }>[] = [];
+  const flushCommunity = () => {
+    if (communityRun.length === 0) return;
+    if (communityRun.length === 1) {
+      items.push(communityRun[0]);
+    } else {
+      const firstAt = communityRun.reduce(
+        (earliest, it) => {
+          const t = it.firstAt ? new Date(it.firstAt).getTime() : it.date.getTime();
+          return t < earliest ? t : earliest;
+        },
+        Infinity
+      );
+      const lastAt = communityRun.reduce(
+        (latest, it) => {
+          const t = it.lastAt ? new Date(it.lastAt).getTime() : it.date.getTime() + 3600000;
+          return t > latest ? t : latest;
+        },
+        -Infinity
+      );
+      const count = communityRun.reduce((s, it) => s + it.count, 0);
+      items.push({
+        kind: "communityReports",
+        date: communityRun[communityRun.length - 1]!.date, // earliest in time (list is desc)
+        hour: communityRun[communityRun.length - 1]!.hour,
+        count,
+        firstAt: firstAt !== Infinity ? new Date(firstAt).toISOString() : undefined,
+        lastAt: lastAt !== -Infinity ? new Date(lastAt).toISOString() : undefined,
+      });
+    }
+    communityRun = [];
+  };
+  for (const item of sortedItems) {
+    if (item.kind === "communityReports") {
+      communityRun.push(item);
+    } else {
+      flushCommunity();
+      items.push(item);
+    }
+  }
+  flushCommunity();
 
   if (items.length === 0) {
     return (
@@ -130,11 +174,11 @@ export default function HistoryTimeline({
         <h3 className="font-semibold text-gray-900">{t("title")}</h3>
       </div>
       <div className="divide-y divide-gray-100">
-        {items.map((item) => {
+        {items.map((item, idx) => {
           if (item.kind === "communityReports") {
             return (
               <div
-                key={item.hour}
+                key={item.firstAt && item.lastAt ? `${item.firstAt}-${item.lastAt}` : item.hour}
                 className="flex items-center justify-between gap-4 px-5 py-4 bg-sky-50/60"
               >
                 <div className="flex items-center gap-3 min-w-0">
