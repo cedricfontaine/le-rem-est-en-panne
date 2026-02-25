@@ -192,6 +192,26 @@ export async function GET(request: NextRequest) {
       }
     });
 
+    // User reports in last 7 days: group by hour, keep hours with >3 reports (chronological by panne date)
+    const reportsLast7DaysSnap = await db
+      .collection(COLLECTIONS.USER_REPORTS)
+      .where("timestamp", ">=", sevenDaysAgo)
+      .get();
+
+    const countByHour = new Map<string, number>();
+    reportsLast7DaysSnap.docs.forEach((doc) => {
+      const ts = doc.data().timestamp?.toDate?.();
+      if (!ts) return;
+      const hourStart = new Date(ts);
+      hourStart.setUTCMinutes(0, 0, 0);
+      const key = hourStart.toISOString();
+      countByHour.set(key, (countByHour.get(key) ?? 0) + 1);
+    });
+    const reportsByHour = Array.from(countByHour.entries())
+      .filter(([, count]) => count > 3)
+      .map(([hour, count]) => ({ hour, count }))
+      .sort((a, b) => a.hour.localeCompare(b.hour));
+
     // Get recent history (last 7 days); filter out "reprise" in memory to avoid composite index
     const historySnap = await db
       .collection(COLLECTIONS.INCIDENTS)
@@ -296,6 +316,7 @@ export async function GET(request: NextRequest) {
       userReportsOverview: reportsByStationAndType as UserReportsOverview,
       socialReportsCount, // Reports with source=facebook in last hour
       recentHistory,
+      reportsByHour: reportsByHour.length > 0 ? reportsByHour : undefined,
     };
 
     return NextResponse.json(response, {

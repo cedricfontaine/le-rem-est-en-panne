@@ -67,6 +67,8 @@
   "history": {
     "title": "Last 7 days history",
     "noIncidents": "No incidents this week",
+    "reportsByHourTitle": "Reports by hour",
+    "reportsInHour": "{count} reports",
     "incident": "Incident",
     "resolved": "Resolved",
     "ongoing": "Ongoing",

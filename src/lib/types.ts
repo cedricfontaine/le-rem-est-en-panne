@@ -97,6 +97,12 @@ export interface UserReportsOverview {
   };
 }
 
+/** Hour bucket (ISO date string at start of hour) and report count; only hours with >3 reports. */
+export interface ReportsByHourEntry {
+  hour: string; // ISO string, e.g. "2026-02-25T12:00:00.000Z"
+  count: number;
+}
+
 export interface StatusResponse {
   status: CurrentStatus;
   activeIncidents: Incident[];
@@ -107,6 +113,8 @@ export interface StatusResponse {
   userReportsOverview?: UserReportsOverview; // Grouped by station and type
   socialReportsCount?: number; // Reports with source=facebook or agora in last hour
   recentHistory: Incident[];
+  /** Last 7 days: hours with more than 3 reports, chronological by panne date */
+  reportsByHour?: ReportsByHourEntry[];
 }
 
 export interface ReportRequest {

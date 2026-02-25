@@ -7,6 +7,7 @@ import StatusBanner from "@/components/StatusBanner";
 import MaintenanceAlert from "@/components/MaintenanceAlert";
 import SectionsList from "@/components/SectionsList";
 import IncidentList from "@/components/IncidentList";
+import ReportsByHourOverview from "@/components/ReportsByHourOverview";
 import ReportButton from "@/components/ReportButton";
 import UserReportsCount from "@/components/UserReportsCount";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
@@ -160,11 +161,12 @@ export default function HomePage() {
           <IncidentList incidents={data.activeIncidents} showActive={true} />
         )}
 
-        {/* History - Show all recent incidents from the past week (including active ones) */}
+        {/* 7 days historic: reports by hour (when >3 in same hour), then incidents */}
+        {data && data.reportsByHour && data.reportsByHour.length > 0 && (
+          <ReportsByHourOverview entries={data.reportsByHour} locale={locale as Locale} />
+        )}
         {data && data.recentHistory.length > 0 && (
-          <IncidentList
-            incidents={data.recentHistory}
-          />
+          <IncidentList incidents={data.recentHistory} />
         )}
       </main>
 
