@@ -111,7 +111,8 @@ export default function HistoryTimeline({
     })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
-  // Merge consecutive community report rows into one (same block, no incident in between)
+  // Merge consecutive community report rows only if gap between waves is ≤ 2 hours
+  const MAX_GAP_MS = 2 * 60 * 60 * 1000;
   const items: TimelineItem[] = [];
   let communityRun: Extract<TimelineItem, { kind: "communityReports" }>[] = [];
   const flushCommunity = () => {
@@ -136,7 +137,7 @@ export default function HistoryTimeline({
       const count = communityRun.reduce((s, it) => s + it.count, 0);
       items.push({
         kind: "communityReports",
-        date: communityRun[communityRun.length - 1]!.date, // earliest in time (list is desc)
+        date: communityRun[communityRun.length - 1]!.date,
         hour: communityRun[communityRun.length - 1]!.hour,
         count,
         firstAt: firstAt !== Infinity ? new Date(firstAt).toISOString() : undefined,
@@ -147,6 +148,21 @@ export default function HistoryTimeline({
   };
   for (const item of sortedItems) {
     if (item.kind === "communityReports") {
+      // List is desc (newest first). So current run's earliest block is run[run.length-1]; new item is older.
+      const runEarliestStart =
+        communityRun.length > 0
+          ? (() => {
+              const last = communityRun[communityRun.length - 1]!;
+              return last.firstAt ? new Date(last.firstAt).getTime() : last.date.getTime();
+            })()
+          : 0;
+      const newItemEnd = item.lastAt
+        ? new Date(item.lastAt).getTime()
+        : item.date.getTime() + 3600000;
+      const gapMs = runEarliestStart - newItemEnd;
+      if (communityRun.length > 0 && gapMs > MAX_GAP_MS) {
+        flushCommunity();
+      }
       communityRun.push(item);
     } else {
       flushCommunity();
