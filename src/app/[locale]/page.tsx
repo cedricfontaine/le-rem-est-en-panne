@@ -194,6 +194,14 @@ export default function HomePage() {
               >
                 rem.info →
               </a>
+              <a
+                href="https://www.foodpilot.ai"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-emerald-600 hover:text-emerald-800 font-medium"
+              >
+                foodpilot.ai →
+              </a>
             </p>
           </div>
         </div>
