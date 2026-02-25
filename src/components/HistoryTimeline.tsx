@@ -25,7 +25,7 @@ function CommunityIcon({ className }: { className?: string }) {
 }
 
 type TimelineItem =
-  | { kind: "communityReports"; date: Date; hour: string; count: number }
+  | { kind: "communityReports"; date: Date; hour: string; count: number; firstAt?: string; lastAt?: string }
   | { kind: "incident"; date: Date; incident: Incident };
 
 interface HistoryTimelineProps {
@@ -51,6 +51,41 @@ export default function HistoryTimeline({
     }).format(date);
   };
 
+  /** Format time (no date) for same-day range: "12 h 20" */
+  const formatTimeOnly = (date: Date) => {
+    return new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  };
+
+  /** Format range for community reports: first–last if available, else full hour "25 févr., 12 h 00 – 13 h 00" */
+  const formatReportRange = (item: { date: Date; firstAt?: string; lastAt?: string }) => {
+    if (item.firstAt && item.lastAt) {
+      const first = new Date(item.firstAt);
+      const last = new Date(item.lastAt);
+      const sameDay = first.toDateString() === last.toDateString();
+      const fmt = new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      if (sameDay) {
+        return `${fmt.format(first)} – ${formatTimeOnly(last)}`;
+      }
+      return `${fmt.format(first)} – ${fmt.format(last)}`;
+    }
+    const endOfHour = new Date(item.date.getTime() + 60 * 60 * 1000);
+    const fmt = new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return `${fmt.format(item.date)} – ${fmt.format(endOfHour)}`;
+  };
+
   const formatDuration = (start: Date, end: Date | null) => {
     if (!end) return t("ongoing");
     const diff = end.getTime() - start.getTime();
@@ -61,11 +96,13 @@ export default function HistoryTimeline({
   };
 
   const items: TimelineItem[] = [
-    ...reportsByHour.map(({ hour, count }) => ({
+    ...reportsByHour.map(({ hour, count, firstAt, lastAt }) => ({
       kind: "communityReports" as const,
       date: new Date(hour),
       hour,
       count,
+      firstAt,
+      lastAt,
     })),
     ...recentHistory.map((incident) => ({
       kind: "incident" as const,
@@ -116,8 +153,12 @@ export default function HistoryTimeline({
                     </p>
                   </div>
                 </div>
-                <span className="text-xs text-gray-500 flex-shrink-0">
-                  {formatDate(item.date)}
+                <span className="text-xs text-gray-500 flex-shrink-0 text-right">
+                  {formatReportRange({
+                    date: item.date,
+                    firstAt: item.firstAt,
+                    lastAt: item.lastAt,
+                  })}
                 </span>
               </div>
             );

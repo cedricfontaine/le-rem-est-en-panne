@@ -199,6 +199,8 @@ export async function GET(request: NextRequest) {
       .get();
 
     const countByHour = new Map<string, number>();
+    const minByHour = new Map<string, Date>();
+    const maxByHour = new Map<string, Date>();
     reportsLast7DaysSnap.docs.forEach((doc) => {
       const ts = doc.data().timestamp?.toDate?.();
       if (!ts) return;
@@ -206,10 +208,19 @@ export async function GET(request: NextRequest) {
       hourStart.setUTCMinutes(0, 0, 0);
       const key = hourStart.toISOString();
       countByHour.set(key, (countByHour.get(key) ?? 0) + 1);
+      const existingMin = minByHour.get(key);
+      if (!existingMin || ts.getTime() < existingMin.getTime()) minByHour.set(key, ts);
+      const existingMax = maxByHour.get(key);
+      if (!existingMax || ts.getTime() > existingMax.getTime()) maxByHour.set(key, ts);
     });
     const reportsByHour = Array.from(countByHour.entries())
       .filter(([, count]) => count > 3)
-      .map(([hour, count]) => ({ hour, count }))
+      .map(([hour, count]) => ({
+        hour,
+        count,
+        firstAt: minByHour.get(hour)?.toISOString(),
+        lastAt: maxByHour.get(hour)?.toISOString(),
+      }))
       .sort((a, b) => a.hour.localeCompare(b.hour));
 
     // Get recent history (last 7 days); filter out "reprise" in memory to avoid composite index

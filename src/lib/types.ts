@@ -103,6 +103,10 @@ export interface UserReportsOverview {
 export interface ReportsByHourEntry {
   hour: string; // ISO string, e.g. "2026-02-25T12:00:00.000Z"
   count: number;
+  /** First report timestamp in this hour (ISO); for display range start */
+  firstAt?: string;
+  /** Last report timestamp in this hour (ISO); for display range end */
+  lastAt?: string;
 }
 
 export interface StatusResponse {
