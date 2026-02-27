@@ -15,6 +15,7 @@ interface UserReport {
   expiresAt: string | null;
   source?: "web" | "facebook" | "agora";
   messagePreview?: string | null;
+  userAgent?: string | null;
 }
 
 interface ReportsResponse {
@@ -360,12 +361,15 @@ export default function AdminReportsPage() {
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
                     IP Hash
                   </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    User-Agent
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {data.reports.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                    <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
                       Aucun rapport dans les dernières 24 heures
                     </td>
                   </tr>
@@ -412,6 +416,16 @@ export default function AdminReportsPage() {
                       </td>
                       <td className="px-4 py-3 text-sm font-mono text-gray-500">
                         {report.ipHash}
+                      </td>
+                      <td
+                        className="px-4 py-3 text-xs text-gray-500 max-w-[200px] truncate"
+                        title={report.userAgent ?? undefined}
+                      >
+                        {report.userAgent ? (
+                          <span className="font-sans">{report.userAgent}</span>
+                        ) : (
+                          <span className="text-gray-400">—</span>
+                        )}
                       </td>
                     </tr>
                   ))

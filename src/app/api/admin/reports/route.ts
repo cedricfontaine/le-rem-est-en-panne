@@ -80,6 +80,7 @@ export async function GET(request: Request) {
         expiresAt: data.expiresAt?.toDate().toISOString() || null,
         source: data.source || "web",
         messagePreview: data.messagePreview ?? null,
+        userAgent: data.userAgent ?? null,
       };
     });
 

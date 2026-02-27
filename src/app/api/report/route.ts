@@ -124,8 +124,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create the report
+    // Create the report (store user-agent for web reports to help spot bots/abuse)
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
+    const userAgent = request.headers.get("user-agent")?.trim();
+    const userAgentStored =
+      userAgent && userAgent.length > 0 ? userAgent.slice(0, 512) : null;
 
     await db.collection(COLLECTIONS.USER_REPORTS).add({
       stationId: body.stationId || null,
@@ -134,6 +137,7 @@ export async function POST(request: NextRequest) {
       ipHash,
       expiresAt,
       source: "web",
+      ...(userAgentStored && { userAgent: userAgentStored }),
     });
 
     // Update the user reports count in status

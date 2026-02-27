@@ -111,8 +111,8 @@ export default function HistoryTimeline({
     })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
-  // Merge consecutive community report rows only if gap between waves is ≤ 2 hours
-  const MAX_GAP_MS = 2 * 60 * 60 * 1000;
+  // Merge consecutive community report rows only if gap between waves is ≤ 45 min
+  const MAX_GAP_MS = 45 * 60 * 1000;
   const items: TimelineItem[] = [];
   let communityRun: Extract<TimelineItem, { kind: "communityReports" }>[] = [];
   const flushCommunity = () => {
