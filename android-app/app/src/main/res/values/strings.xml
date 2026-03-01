@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">REM Status</string>
+    <string name="status_base_url">https://www.le-rem-est-en-panne.ca</string>
+</resources>

@@ -89,7 +89,8 @@
     "data": "Données basées sur les alertes officielles du REM et les rapports de la communauté.",
     "community": "Signalez un problème et consultez le statut en temps réel. Les informations sont mises à jour par la communauté.",
     "cta": "Facilitez vos déplacements avec notre statut en temps réel pour tout le Réseau express métropolitain de Montréal.",
-    "contact": "Contact"
+    "contact": "Contact",
+    "privacy": "Confidentialité"
   },
   "contact": {
     "title": "Contact",
@@ -111,5 +112,17 @@
     "iosInstructions": "Sur iPhone : touchez le bouton Partager puis « Sur l'écran d'accueil ».",
     "androidInstructions": "Sur Android : menu (⋮) puis « Ajouter à l'écran d'accueil ».",
     "dismiss": "Fermer"
+  },
+  "privacy": {
+    "title": "Politique de confidentialité",
+    "intro": "Cette page décrit la confidentialité du site et de l'application Android REM Status.",
+    "appTitle": "Application Android REM Status",
+    "appBody": "L'application Android REM Status affiche le site https://www.le-rem-est-en-panne.ca dans une fenêtre intégrée (WebView). Elle ne collecte aucune donnée personnelle en propre : toute interaction (consultation du statut, signalements) a lieu sur le site chargé. Les données sont donc traitées comme décrit ci‑dessous pour le site.",
+    "websiteTitle": "Site web",
+    "websiteBody": "Le site utilise les signalements des utilisateurs (type de problème, station éventuelle) et des alertes officielles pour afficher le statut du REM. Les signalements sont limités par adresse IP (hachée) pour éviter les abus. Pour toute question sur les données du site, utilisez la page Contact.",
+    "contactLink": "Page Contact",
+    "futureTitle": "Évolutions (notifications)",
+    "futureBody": "Une future version de l'application pourrait proposer des notifications push (ex. lorsque le REM est en panne ou reprend). Dans ce cas, un identifiant de notification (token) serait utilisé pour vous envoyer ces alertes ; la politique de confidentialité sera mise à jour en conséquence.",
+    "back": "Retour au statut REM"
   }
 }
