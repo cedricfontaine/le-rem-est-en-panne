@@ -48,3 +48,9 @@ next-env.d.ts
 .idea
 .vscode
 github-actions-key.json
+
+# Android
+android-app/local.properties
+android-app/.gradle/
+android-app/app/build/
+android-app/build/

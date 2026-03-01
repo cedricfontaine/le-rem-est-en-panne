@@ -4,17 +4,40 @@ Android WebView app for [le-rem-est-en-panne.ca](https://www.le-rem-est-en-panne
 
 ## Requirements
 
-- **JDK 17** (or 11+; 17 recommended for Android Gradle Plugin 8.x)
-- **Android SDK** (via [Android Studio](https://developer.android.com/studio) or command-line tools)
+- **JDK 17** — [Eclipse Temurin](https://adoptium.net/) recommended (plain OpenJDK, no JavaFX dependency)
+- **Android SDK** — via [Android Studio](https://developer.android.com/studio) or command-line tools
 
-Set `JAVA_HOME` to your JDK installation if `java` is not on `PATH`.
+### macOS setup from scratch
+
+```bash
+# JDK 17 (Temurin)
+brew install --cask temurin@17
+export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home
+
+# Android SDK (command-line tools)
+brew install --cask android-commandlinetools
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+
+# Accept licenses and install required SDK packages
+yes | sdkmanager --licenses --sdk_root="$ANDROID_HOME"
+sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+# Point the project to the SDK
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+```
+
+> `local.properties` is git-ignored. Each developer creates their own pointing to their local SDK path.
+
+### "JavaFX runtime components are missing" (macOS)
+
+Some JDK installers on macOS ship a `java` launcher that expects JavaFX. Switch to **Temurin** (see above) to fix this.
 
 ## Build
 
 ```bash
 cd android-app
 ./gradlew assembleDebug    # Debug APK
-./gradlew bundleRelease     # Release AAB for Play Store (requires signing config)
+./gradlew bundleRelease    # Release AAB for Play Store (requires signing config)
 ```
 
 Outputs:
@@ -49,7 +72,7 @@ See the main project [INSTRUCTIONS.md](../INSTRUCTIONS.md) for:
 
 - Google Play Developer account and app creation
 - Store listing (description, screenshots, privacy policy URL)
-- **Deploying from CI**: with GitHub secrets (upload keystore + Play service account), each push to `main` that touches `android-app/` can build a signed AAB and upload it to the **Internal testing** track. See INSTRUCTIONS.md section « Déployer l’app Android vers le Play Store depuis la CI ».
+- **Deploying from CI**: with GitHub secrets (upload keystore + Play service account), each push to `main` that touches `android-app/` can build a signed AAB and upload it to the **Internal testing** track. See INSTRUCTIONS.md section « Deployer l'app Android vers le Play Store depuis la CI ».
 - Content rating and Data safety
 
 Privacy policy URL for the app: use `https://www.le-rem-est-en-panne.ca/fr/privacy` (or `/en/privacy`) once the privacy page is published.
