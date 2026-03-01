@@ -791,6 +791,64 @@ curl -s -H "X-Status-API-Key: VOTRE_STATUS_API_KEY" \
 
 ---
 
+## Application Android (REM Status)
+
+Une application Android WebView est fournie dans le dossier **`android-app/`**. Elle affiche le site dans une fenêtre intégrée. Voir `android-app/README.md` pour compiler et publier.
+
+### Politique de confidentialité (Play Store)
+
+Pour la fiche Play Store, utilisez l’URL de la politique de confidentialité :
+
+- **FR** : `https://www.le-rem-est-en-panne.ca/fr/privacy`
+- **EN** : `https://www.le-rem-est-en-panne.ca/en/privacy`
+
+Ces pages décrivent la confidentialité du site et de l’app (WebView, pas de collecte propre ; évolution possible avec notifications push).
+
+### Déployer l’app Android vers le Play Store depuis la CI (GCP / GitHub Actions)
+
+Sur chaque push vers `main` qui modifie `android-app/`, le workflow **Deploy** peut construire un AAB signé et l’envoyer sur la piste **Internal testing** du Play Store. Pour activer cela, configurez les secrets GitHub et le compte de service Play.
+
+#### 1. Clé de signature (upload key) pour Play App Signing
+
+Si vous utilisez **Play App Signing** (recommandé), vous signez l’AAB avec une **upload key** ; Google conserve la clé de signature de l’app.
+
+- Créer un keystore (une fois) :
+  ```bash
+  keytool -genkey -v -keystore rem-status-upload.keystore -alias upload -keyalg RSA -keysize 2048 -validity 10000
+  ```
+- Exporter en base64 pour le secret (sur votre machine) :
+  ```bash
+  base64 -i rem-status-upload.keystore | pbcopy
+  ```
+- Dans **GitHub** → dépôt → **Settings** → **Secrets and variables** → **Actions**, créer les secrets :
+
+| Secret | Description |
+|--------|-------------|
+| `PLAY_STORE_UPLOAD_KEYSTORE_BASE64` | Contenu du fichier keystore encodé en base64 (coller le résultat du `base64` ci‑dessus). |
+| `PLAY_STORE_KEYSTORE_PASSWORD` | Mot de passe du keystore. |
+| `PLAY_STORE_KEY_ALIAS` | Alias de la clé (ex. `upload`). |
+| `PLAY_STORE_KEY_PASSWORD` | Mot de passe de la clé (souvent identique au keystore). |
+
+Sans ces secrets, la CI construit uniquement un APK debug et le met en artifact ; elle n’envoie rien au Play Store.
+
+#### 2. Compte de service pour l’API Google Play
+
+- Dans **Google Cloud Console** (même projet `rem-status-prod` ou autre) : **IAM** → **Comptes de service** → **Créer un compte de service** (ex. `play-store-upload`). Ne pas lui donner de rôles GCP particuliers.
+- Créer une **clé JSON** pour ce compte et télécharger le fichier.
+- Dans **Play Console** : [Configuration](https://play.google.com/console/developers) → **Accès à l’API** → lier le projet Google Cloud si besoin → **Inviter des utilisateurs** → ajouter l’adresse e‑mail du compte de service (ex. `play-store-upload@rem-status-prod.iam.gserviceaccount.com`) et lui accorder au minimum **« Gérer les versions en test interne »** (ou « Gérer les versions en production » si vous voulez publier en prod depuis la CI).
+- Dans les secrets GitHub, ajouter :
+  - **`PLAY_STORE_SERVICE_ACCOUNT_JSON`** : contenu **texte** du fichier JSON du compte de service (tout le JSON, pas en base64).
+
+Une fois ces secrets en place, à chaque merge sur `main` qui touche `android-app/`, la CI :
+
+1. Décode le keystore, configure la signature release dans le projet.
+2. Lance `./gradlew bundleRelease` et produit un AAB signé.
+3. Envoie l’AAB au Play Store sur la piste **internal** avec le statut **completed** (visible tout de suite pour les testeurs internes).
+
+Pour envoyer en **production** ou en **brouillon** depuis la CI, modifier dans `.github/workflows/deploy.yml` le job `android` : `track: production` (ou `alpha` / `beta`) et éventuellement `status: draft` pour laisser la mise en ligne manuelle depuis la Play Console.
+
+---
+
 ## Support
 
 Pour toute question ou problème:

@@ -89,7 +89,8 @@
     "data": "Data based on official REM alerts and community reports.",
     "community": "Report a problem and check real-time status. Information is updated by the community.",
     "cta": "Make your travels easier with our real-time status for the entire Réseau express métropolitain de Montréal.",
-    "contact": "Contact"
+    "contact": "Contact",
+    "privacy": "Privacy"
   },
   "contact": {
     "title": "Contact",
@@ -111,5 +112,17 @@
     "iosInstructions": "On iPhone: tap Share, then « Add to Home Screen ».",
     "androidInstructions": "On Android: menu (⋮), then « Add to Home Screen ».",
     "dismiss": "Dismiss"
+  },
+  "privacy": {
+    "title": "Privacy policy",
+    "intro": "This page describes privacy for the website and the REM Status Android app.",
+    "appTitle": "REM Status Android app",
+    "appBody": "The REM Status Android app displays the website https://www.le-rem-est-en-panne.ca in an embedded view (WebView). It does not collect any personal data itself: all interaction (viewing status, submitting reports) takes place on the loaded website. Data is therefore handled as described below for the website.",
+    "websiteTitle": "Website",
+    "websiteBody": "The website uses user reports (problem type, optional station) and official alerts to display REM status. Reports are rate-limited by IP address (hashed) to prevent abuse. For any questions about site data, use the Contact page.",
+    "contactLink": "Contact page",
+    "futureTitle": "Future changes (notifications)",
+    "futureBody": "A future version of the app may offer push notifications (e.g. when the REM is down or back in service). In that case, a notification identifier (token) would be used to send you these alerts; the privacy policy will be updated accordingly.",
+    "back": "Back to REM status"
   }
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RemStatus" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#00A651</item>
+        <item name="android:statusBarColor">#00A651</item>
+        <item name="android:navigationBarColor">#F9FAFB</item>
+        <item name="android:windowBackground">#F9FAFB</item>
+    </style>
+</resources>

@@ -187,6 +187,12 @@ export default function HomePage() {
               >
                 {t("footer.contact")}
               </Link>
+              <Link
+                href={`/${locale}/privacy`}
+                className="text-emerald-600 hover:text-emerald-800 font-medium"
+              >
+                {t("footer.privacy")}
+              </Link>
               <a
                 href="https://rem.info"
                 target="_blank"
