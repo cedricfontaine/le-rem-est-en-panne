@@ -1,17 +1,17 @@
-# Continuous Integration workflow (PR only — push to main triggers Deploy)
+# Continuous Integration — web app (PR only)
+# Runs when PR touches files outside android-app/
 name: CI
 
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "android-app/**"
 
 jobs:
   validate:
     name: Lint, Build & Type Check
     runs-on: ubuntu-latest
-    # Skip when only the Android app changed (no web/API changes)
-    paths-ignore:
-      - "android-app/**"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -35,26 +35,3 @@ jobs:
 
       - name: Run TypeScript compiler
         run: npx tsc --noEmit
-
-  android:
-    name: Build Android app
-    runs-on: ubuntu-latest
-    paths:
-      - "android-app/**"
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: "temurin"
-          java-version: "17"
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "tools platform-tools build-tools;34.0.0 platforms;android-34"
-
-      - name: Build debug APK
-        run: cd android-app && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
