@@ -10,11 +10,12 @@ export default function AddToHomeScreenBanner() {
   const [showBanner, setShowBanner] = useState<boolean | null>(null);
 
   useEffect(() => {
-    // Compute once: standalone, dismissed, mobile
+    // Compute once: standalone, native app, dismissed, mobile
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
-    if (standalone) {
+    const inNativeApp = /REM-Status-Android/i.test(navigator.userAgent);
+    if (standalone || inNativeApp) {
       const timer = setTimeout(() => setShowBanner(false), 0);
       return () => clearTimeout(timer);
     }
