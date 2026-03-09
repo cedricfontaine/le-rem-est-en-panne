@@ -25,7 +25,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "tools platform-tools build-tools;34.0.0 platforms;android-34"
+          packages: "tools platform-tools build-tools;35.0.0 platforms;android-35"
 
       - name: Decode upload keystore
         if: ${{ secrets.PLAY_STORE_UPLOAD_KEYSTORE_BASE64 != '' }}
