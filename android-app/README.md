@@ -45,6 +45,22 @@ Outputs:
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
 - Release AAB: `app/build/outputs/bundle/release/app-release.aab`
 
+### Verify release signature (before uploading to Play)
+
+When you run `./gradlew bundleRelease`, the build prints either:
+
+- `>>> Release signing config: release (OK for Play Store)` — AAB is signed with your upload key; safe to upload.
+- `>>> RELEASE BUILD IS SIGNED WITH DEBUG` — Release was built with debug keystore; Play Console will reject it. Set `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` and ensure the keystore file exists, then run `bundleRelease` again.
+
+To double-check an existing AAB:
+
+```bash
+jarsigner -verify -verbose -certs app/build/outputs/bundle/release/app-release.aab 2>&1 | grep -A2 "Certificate"
+```
+
+- If you see **"CN=Android Debug"** → debug-signed (Play will reject).
+- If you see your keystore's **CN** (e.g. your name or "Android Debug" is absent) → release-signed (OK).
+
 ## Run
 
 - Open the project in **Android Studio** and run on a device or emulator, or
