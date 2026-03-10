@@ -13,6 +13,9 @@ jobs:
   android:
     name: Build Android app
     runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.PLAY_STORE_UPLOAD_KEYSTORE_BASE64 != '' }}
+      HAS_SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -29,7 +32,7 @@ jobs:
           packages: "tools platform-tools build-tools;35.0.0 platforms;android-35"
 
       - name: Decode upload keystore
-        if: ${{ secrets.PLAY_STORE_UPLOAD_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_KEYSTORE == 'true' }}
         run: |
           echo "${{ secrets.PLAY_STORE_UPLOAD_KEYSTORE_BASE64 }}" | base64 -d > android-app/upload-keystore.jks
           echo "RELEASE_STORE_FILE=$GITHUB_WORKSPACE/android-app/upload-keystore.jks" >> $GITHUB_ENV
@@ -38,29 +41,29 @@ jobs:
           echo "RELEASE_KEY_PASSWORD=${{ secrets.PLAY_STORE_KEY_PASSWORD }}" >> $GITHUB_ENV
 
       - name: Build release AAB
-        if: ${{ secrets.PLAY_STORE_UPLOAD_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_KEYSTORE == 'true' }}
         run: cd android-app && chmod +x gradlew && ./gradlew bundleRelease --no-daemon
 
       - name: Build debug APK
-        if: ${{ secrets.PLAY_STORE_UPLOAD_KEYSTORE_BASE64 == '' }}
+        if: ${{ env.HAS_KEYSTORE == 'false' }}
         run: cd android-app && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK artifact
-        if: ${{ secrets.PLAY_STORE_UPLOAD_KEYSTORE_BASE64 == '' }}
+        if: ${{ env.HAS_KEYSTORE == 'false' }}
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload AAB artifact
-        if: ${{ secrets.PLAY_STORE_UPLOAD_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_KEYSTORE == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: app-release-aab
           path: android-app/app/build/outputs/bundle/release/app-release.aab
 
       - name: Upload to Google Play (Internal testing)
-        if: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON != '' && secrets.PLAY_STORE_UPLOAD_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_SA_JSON == 'true' && env.HAS_KEYSTORE == 'true' }}
         uses: r0adkll/upload-google-play@v1.1.3
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
