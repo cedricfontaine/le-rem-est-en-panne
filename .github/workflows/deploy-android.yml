@@ -32,10 +32,10 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "tools platform-tools build-tools;35.0.0 platforms;android-35"
+      - name: Setup Android SDK packages
+        run: |
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager \
+            "tools" "platform-tools" "build-tools;35.0.0" "platforms;android-35" 2>&1 | tail -5
 
       - name: Write google-services.json
         env:
