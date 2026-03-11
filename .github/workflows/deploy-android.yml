@@ -64,12 +64,12 @@ jobs:
 
       - name: Debug service account identity
         if: ${{ env.HAS_SA_JSON == 'true' }}
+        env:
+          SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
         run: |
-          SA_JSON="${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}"
-          echo "First 80 chars: ${SA_JSON:0:80}"
           python3 -c "
-          import sys, json
-          raw = '''$SA_JSON'''
+          import os, json
+          raw = os.environ['SA_JSON']
           try:
             d = json.loads(raw)
             print('client_email:', d.get('client_email', 'NOT FOUND'))
@@ -77,6 +77,7 @@ jobs:
           except Exception as e:
             print('JSON parse error:', e)
             print('Raw length:', len(raw))
+            print('First 80 chars:', raw[:80])
           " || true
 
       - name: Upload to Google Play (Internal testing)
