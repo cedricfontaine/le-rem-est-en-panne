@@ -40,6 +40,19 @@ interface TrafficStats {
   };
 }
 
+interface NotificationEvent {
+  timestamp: string;
+  oldStatus: string;
+  newStatus: string;
+  sentCount: number;
+}
+
+interface NotificationStats {
+  registeredTokens: number;
+  sentLast24h: number;
+  events: NotificationEvent[];
+}
+
 export default function AdminReportsPage() {
   const t = useTranslations();
   const [data, setData] = useState<ReportsResponse | null>(null);
@@ -52,6 +65,7 @@ export default function AdminReportsPage() {
   const [trafficStatsLoading, setTrafficStatsLoading] = useState(false);
   const [trafficStatsError, setTrafficStatsError] = useState<string | null>(null);
   const [contactCount, setContactCount] = useState<number | null>(null);
+  const [notifStats, setNotifStats] = useState<NotificationStats | null>(null);
 
   const fetchReports = async (adminToken: string) => {
     try {
@@ -60,12 +74,14 @@ export default function AdminReportsPage() {
       setTrafficStats(null);
       setTrafficStatsError(null);
       setContactCount(null);
+      setNotifStats(null);
 
       const headers = { Authorization: `Bearer ${adminToken}` };
 
-      const [reportsResponse, contactsResponse] = await Promise.all([
+      const [reportsResponse, contactsResponse, notifResponse] = await Promise.all([
         fetch(`/api/admin/reports?token=${encodeURIComponent(adminToken)}`, { headers }),
         fetch(`/api/admin/contacts?token=${encodeURIComponent(adminToken)}`, { headers }),
+        fetch(`/api/admin/notifications?token=${encodeURIComponent(adminToken)}`, { headers }),
       ]);
 
       if (!reportsResponse.ok) {
@@ -80,6 +96,11 @@ export default function AdminReportsPage() {
       if (contactsResponse.ok) {
         const { count } = await contactsResponse.json();
         setContactCount(count);
+      }
+
+      if (notifResponse.ok) {
+        const notifJson: NotificationStats = await notifResponse.json();
+        setNotifStats(notifJson);
       }
     } catch (err) {
       console.error("Error fetching reports:", err);
@@ -151,6 +172,17 @@ export default function AdminReportsPage() {
       portes: "bg-sky-100 text-sky-800",
     };
     return colors[type] || "bg-gray-100 text-gray-800";
+  };
+
+  const getStatusLabel = (status: string) => {
+    const labels: Record<string, string> = {
+      ok: "✅ Normal",
+      panne: "🚨 Panne",
+      perturbation: "⚠️ Perturbation",
+      maintenance: "🔧 Maintenance",
+      manyReports: "🔶 Signalements",
+    };
+    return labels[status] ?? status;
   };
 
   if (!submitted) {
@@ -226,7 +258,7 @@ export default function AdminReportsPage() {
   return (
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-6xl mx-auto px-4">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <h2 className="text-2xl font-bold text-gray-900 mb-4">
               Rapports Utilisateurs - 24 dernières heures
@@ -333,6 +365,57 @@ export default function AdminReportsPage() {
                 >
                   {trafficStatsLoading ? "Chargement…" : "Actualiser les stats"}
                 </button>
+              </div>
+            )}
+          </div>
+          {/* Notifications card */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">
+              Notifications Push
+            </h2>
+            {notifStats === null ? (
+              <p className="text-sm text-gray-500">Chargement…</p>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-6">
+                  <div>
+                    <span className="text-sm text-gray-600">📱 Appareils enregistrés:</span>
+                    <span className="text-2xl font-bold text-gray-900 ml-2">
+                      {notifStats.registeredTokens}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-sm text-gray-600">📨 Envoyées (24h):</span>
+                    <span className="text-2xl font-bold text-emerald-600 ml-2">
+                      {notifStats.sentLast24h}
+                    </span>
+                  </div>
+                </div>
+                {notifStats.events.length > 0 && (
+                  <div className="pt-3 border-t border-gray-100">
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                      Événements récents
+                    </p>
+                    <ul className="space-y-1">
+                      {notifStats.events.slice(0, 5).map((ev, idx) => (
+                        <li key={idx} className="text-xs text-gray-600 flex items-center gap-2">
+                          <span className="text-gray-400 shrink-0">
+                            {formatDate(ev.timestamp)}
+                          </span>
+                          <span>
+                            {getStatusLabel(ev.oldStatus)} → {getStatusLabel(ev.newStatus)}
+                          </span>
+                          <span className="ml-auto text-gray-500 shrink-0">
+                            {ev.sentCount} envoi{ev.sentCount !== 1 ? "s" : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {notifStats.events.length === 0 && (
+                  <p className="text-sm text-gray-400">Aucune notification envoyée dans les 24 dernières heures.</p>
+                )}
               </div>
             )}
           </div>

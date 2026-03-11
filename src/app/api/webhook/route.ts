@@ -3,18 +3,9 @@ import { validateRequest } from "twilio";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { parseSMS } from "@/lib/sms-parser";
 import { normalizeMessageForDedup } from "@/lib/format";
+import { maybeSendNotifications } from "@/lib/push-notifications";
 import { FieldValue } from "firebase-admin/firestore";
 import type { GlobalStatus } from "@/lib/types";
-
-// #region agent log
-const DEBUG_LOG = (data: Record<string, unknown>) => {
-  fetch("http://127.0.0.1:7242/ingest/d383c128-e39e-4fb0-9113-2edcf7d9895a", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...data, timestamp: Date.now(), sessionId: "webhook" }),
-  }).catch(() => {});
-};
-// #endregion
 
 // GET method for testing/verification (Twilio webhooks use POST)
 export async function GET() {
@@ -70,15 +61,6 @@ export async function POST(request: NextRequest) {
       params
     );
 
-    // #region agent log
-    DEBUG_LOG({
-      hypothesisId: "H2",
-      location: "webhook/route.ts:signature",
-      message: "Twilio signature check",
-      data: { isValid, webhookUrl },
-    });
-    // #endregion
-
     if (!isValid) {
       console.error("Invalid Twilio signature");
       return NextResponse.json(
@@ -90,22 +72,6 @@ export async function POST(request: NextRequest) {
     // Extract SMS content
     const smsBody = params.Body;
     const from = params.From;
-
-    // #region agent log
-    DEBUG_LOG({
-      hypothesisId: "H1-H2",
-      location: "webhook/route.ts:entry",
-      message: "webhook POST received",
-      data: {
-        hasBody: !!smsBody,
-        bodyLength: smsBody?.length ?? 0,
-        bodyPreview: smsBody ? String(smsBody).substring(0, 120) : null,
-        from,
-        webhookUrlUsed: webhookUrl,
-        requestUrl: request.url,
-      },
-    });
-    // #endregion
 
     if (!smsBody) {
       return NextResponse.json(
@@ -120,26 +86,10 @@ export async function POST(request: NextRequest) {
     // Parse the SMS
     const parsed = parseSMS(smsBody);
 
-    // #region agent log
-    DEBUG_LOG({
-      hypothesisId: "H3",
-      location: "webhook/route.ts:parsed",
-      message: "parseSMS result",
-      data: {
-        type: parsed.type,
-        affectedStationsCount: parsed.affectedStations.length,
-        affectedSectionsCount: parsed.affectedSections.length,
-      },
-    });
-    // #endregion
-
     console.warn(`Parsed SMS type: ${parsed.type}, affected stations: ${parsed.affectedStations.length}, affected sections: ${parsed.affectedSections.length}`);
 
     // Ignore subscription/administrative messages
     if (parsed.type === "ignore") {
-      // #region agent log
-      DEBUG_LOG({ hypothesisId: "H3", location: "webhook/route.ts:ignore", message: "message ignored by parser", data: {} });
-      // #endregion
       console.warn("Ignoring administrative message");
       return new NextResponse(
         '<?xml version="1.0" encoding="UTF-8"?><Response></Response>',
@@ -152,6 +102,10 @@ export async function POST(request: NextRequest) {
     
     const db = getDb();
     const now = new Date();
+
+    // Capture status before any change so we can detect transitions
+    const prevStatusDoc = await db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get();
+    const prevStatus: GlobalStatus = prevStatusDoc.data()?.globalStatus ?? "ok";
 
     if (parsed.type === "reprise") {
       // Reprise (including "reprise graduelle") = end of panne/perturbation: resolve all active incidents
@@ -185,8 +139,9 @@ export async function POST(request: NextRequest) {
 
       await batch.commit();
 
-      // Update global status
-      await updateGlobalStatus(db);
+      // Update global status then notify
+      const newStatus = await updateGlobalStatus(db);
+      await maybeSendNotifications(prevStatus, newStatus, parsed.affectedSections);
     } else {
       // When REM sends a perturbation after a panne, it means the panne is over
       if (parsed.type === "perturbation") {
@@ -232,16 +187,10 @@ export async function POST(request: NextRequest) {
       });
 
       if (isDuplicate) {
-        // #region agent log
-        DEBUG_LOG({ hypothesisId: "H4", location: "webhook/route.ts:duplicate", message: "duplicate skipped", data: {} });
-        // #endregion
         console.warn("Duplicate message detected, skipping incident creation");
         // Still update status in case other incidents changed
         await updateGlobalStatus(db);
       } else {
-        // #region agent log
-        DEBUG_LOG({ hypothesisId: "H5", location: "webhook/route.ts:create", message: "creating incident", data: { type: parsed.type } });
-        // #endregion
         // Create new incident
         const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
         await incidentRef.set({
@@ -256,8 +205,9 @@ export async function POST(request: NextRequest) {
           source: "twilio",
         });
 
-        // Update global status
-        await updateGlobalStatus(db);
+        // Update global status then notify
+        const newStatus = await updateGlobalStatus(db);
+        await maybeSendNotifications(prevStatus, newStatus, parsed.affectedSections);
       }
     }
 
@@ -272,14 +222,6 @@ export async function POST(request: NextRequest) {
       }
     );
   } catch (error) {
-    // #region agent log
-    DEBUG_LOG({
-      hypothesisId: "H5",
-      location: "webhook/route.ts:catch",
-      message: "webhook exception",
-      data: { errorMessage: error instanceof Error ? error.message : String(error) },
-    });
-    // #endregion
     console.error("Webhook error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
@@ -290,7 +232,7 @@ export async function POST(request: NextRequest) {
 
 async function updateGlobalStatus(
   db: FirebaseFirestore.Firestore
-): Promise<void> {
+): Promise<GlobalStatus> {
   // Get active incidents
   const activeIncidents = await db
     .collection(COLLECTIONS.INCIDENTS)
@@ -355,4 +297,6 @@ async function updateGlobalStatus(
     },
     { merge: true }
   );
+
+  return globalStatus;
 }

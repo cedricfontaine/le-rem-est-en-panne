@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
+import { maybeSendNotifications } from "@/lib/push-notifications";
 import { FieldValue } from "firebase-admin/firestore";
 import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
 import type { ReportRequest, ReportResponse, ReportType } from "@/lib/types";
+
+// Number of user reports in the last hour that triggers a "manyReports" push notification
+const USER_REPORTS_MANY_THRESHOLD = 15;
 
 // Simple in-memory rate limiting (per instance)
 const rateLimitMap = new Map<string, number[]>();
@@ -106,6 +110,10 @@ export async function POST(request: NextRequest) {
     const now = new Date();
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
 
+    // Read current global status before adding report (to detect manyReports transition)
+    const prevStatusDoc = await db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get();
+    const prevGlobalStatus: string = prevStatusDoc.data()?.globalStatus ?? "ok";
+
     // Check if this IP already reported in the last hour
     const existingReports = await db
       .collection(COLLECTIONS.USER_REPORTS)
@@ -157,6 +165,16 @@ export async function POST(request: NextRequest) {
         },
         { merge: true }
       );
+
+    // Send manyReports notification if we just crossed the threshold from ok
+    const newCount = reportsCount.data().count;
+    if (
+      prevGlobalStatus === "ok" &&
+      newCount >= USER_REPORTS_MANY_THRESHOLD &&
+      newCount - 1 < USER_REPORTS_MANY_THRESHOLD
+    ) {
+      await maybeSendNotifications("ok", "manyReports", []);
+    }
 
     return NextResponse.json({
       success: true,

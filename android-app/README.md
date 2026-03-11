@@ -93,10 +93,40 @@ See the main project [INSTRUCTIONS.md](../INSTRUCTIONS.md) for:
 
 Privacy policy URL for the app: use `https://www.le-rem-est-en-panne.ca/fr/privacy` (or `/en/privacy`) once the privacy page is published.
 
-## Later: push notifications
+## Push notifications
 
-To add notifications (e.g. when status becomes "panne" or "reprise"):
+Push notifications are implemented via **Firebase Cloud Messaging (FCM)**. The app receives alerts when the REM status changes (panne, perturbation, retour à la normale, signalements).
 
-- Add Firebase / FCM to this app and subscribe to a topic.
-- Backend: when status changes, send a message via FCM to that topic.
-- Update the app privacy policy and Play Console Data safety accordingly.
+### One-time setup (per developer machine / CI environment)
+
+1. **Firebase Console → Project Settings → Your apps → Add app (Android)**
+   - Package name: `ca.leremestenpanne.remstatus`
+   - Download the generated `google-services.json`
+   - Place it at `android-app/app/google-services.json` (**git-ignored, never commit it**)
+
+2. **Firebase Console → Cloud Messaging** — verify the API is enabled (it should be by default for new projects).
+
+> `google-services.json` must be present locally to build the app. The CI workflow requires it as a GitHub secret — see the main [INSTRUCTIONS.md](../INSTRUCTIONS.md) section on Android CI.
+
+### How it works
+
+| Component | Role |
+|-----------|------|
+| `RemFirebaseMessagingService.kt` | Receives the FCM token on first install, POSTs it to `POST /api/push/register`. Also handles foreground notifications (locale-aware FR/EN). |
+| `MainActivity.kt` | Creates the `rem_alerts` notification channel (Android 8+) and requests `POST_NOTIFICATIONS` permission (Android 13+). |
+| Backend `src/lib/push-notifications.ts` | Sends FCM multicast on any global status change. Filters by users' preferred stations. Cleans up stale tokens. |
+| Backend `POST /api/push/register` | Registers / refreshes a token. Accepts `{ token, preferences: { stations: string[] } }`. Rate-limited per IP. |
+| Firestore `fcmTokens` | One document per device: `{ token, createdAt, lastSeen, preferences.stations[] }`. |
+| Firestore `notificationLogs` | One document per send event: `{ timestamp, oldStatus, newStatus, sentCount }`. Used by the admin dashboard. |
+
+### Updating preferred stations (future)
+
+The token registration endpoint accepts a `preferences.stations` array (valid station IDs from `data/rem-stations.json`). Users with no preferred stations receive all alerts. Users with preferred stations only receive alerts when an affected section is adjacent to one of their stations.
+
+### Data safety (Play Console)
+
+The app collects a **device identifier** (FCM token, not linked to a personal account) solely to deliver push notifications. Update the Play Console **Data safety** section accordingly:
+- **Data collected**: Device or other IDs → App interactions (for notification delivery)
+- **Purpose**: App functionality
+- **Shared**: No
+- **Required**: Yes (for notifications)
