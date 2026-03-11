@@ -13,7 +13,9 @@ import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -26,8 +28,8 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Opt out of edge-to-edge: system will fit content below status/nav bars
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        // Android 15+ enforces edge-to-edge; handle insets manually
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -35,6 +37,13 @@ class MainActivity : AppCompatActivity() {
         requestNotificationPermission()
 
         val webView = findViewById<WebView>(R.id.webview)
+
+        // Push WebView content below the status bar
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->
+            val statusBar = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars())
+            view.setPadding(0, statusBar.top, 0, 0)
+            windowInsets
+        }
 
         webView.webViewClient = WebViewClient()
 
