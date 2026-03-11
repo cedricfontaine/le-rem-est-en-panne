@@ -41,26 +41,32 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          TARGET="$GITHUB_WORKSPACE/android-app/app/google-services.json"
           if [ -z "$GOOGLE_SERVICES_JSON" ]; then
             echo "::error::GOOGLE_SERVICES_JSON secret is not set"
             exit 1
           fi
           # Try base64 decode first (intended usage)
           printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode --ignore-garbage \
-            > android-app/app/google-services.json 2>/dev/null || true
-          # If result is not valid JSON, assume secret is raw JSON (not base64-encoded)
-          if ! python3 -m json.tool android-app/app/google-services.json > /dev/null 2>&1; then
+            > "$TARGET" 2>/dev/null || true
+          # If result is not valid JSON, treat secret as raw JSON
+          if ! python3 -m json.tool "$TARGET" > /dev/null 2>&1; then
             echo "base64 decode did not produce valid JSON — treating secret as raw JSON"
-            printf '%s' "$GOOGLE_SERVICES_JSON" > android-app/app/google-services.json
+            printf '%s' "$GOOGLE_SERVICES_JSON" > "$TARGET"
           fi
           # Final validation
-          if [ ! -s android-app/app/google-services.json ]; then
+          if [ ! -s "$TARGET" ]; then
             echo "::error::google-services.json is empty — check the GOOGLE_SERVICES_JSON secret"
             exit 1
           fi
-          python3 -m json.tool android-app/app/google-services.json > /dev/null \
-            && echo "google-services.json OK ($(wc -c < android-app/app/google-services.json) bytes)" \
+          python3 -m json.tool "$TARGET" > /dev/null \
+            && echo "google-services.json OK ($(wc -c < "$TARGET") bytes)" \
             || { echo "::error::google-services.json is not valid JSON"; exit 1; }
+          ls -la "$TARGET"
+          # Copy to src/release/ — the first location the google-services plugin searches
+          mkdir -p "$GITHUB_WORKSPACE/android-app/app/src/release"
+          cp "$TARGET" "$GITHUB_WORKSPACE/android-app/app/src/release/google-services.json"
+          echo "Copied to src/release/ — all locations populated"
 
       - name: Decode upload keystore
         if: ${{ env.HAS_KEYSTORE == 'true' }}
