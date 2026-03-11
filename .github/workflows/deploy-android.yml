@@ -63,7 +63,7 @@ jobs:
           path: android-app/app/build/outputs/bundle/release/app-release.aab
 
       - name: Debug service account identity
-        if: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON != '' }}
+        if: ${{ env.HAS_SA_JSON == 'true' }}
         run: |
           echo "${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}" | python3 -c "import sys,json; d=json.load(sys.stdin); print('client_email:', d['client_email']); print('project_id:', d['project_id'])"
 
