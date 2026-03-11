@@ -10,9 +10,13 @@ Ce guide détaille toutes les étapes pour déployer le site sur Google Cloud Pl
 4. [Déploiement sur Cloud Run](#déploiement-sur-cloud-run)
 5. [Configuration du domaine](#configuration-du-domaine)
 6. [Configuration Twilio](#configuration-twilio)
-7. [Saisie des maintenances](#saisie-des-maintenances)
-8. [Coûts estimés](#coûts-estimés)
-9. [Troubleshooting](#troubleshooting)
+7. [Configuration Cloud Scheduler (Agora RSS)](#configuration-cloud-scheduler-agora-rss)
+8. [Saisie des maintenances](#saisie-des-maintenances)
+9. [Vue rapide sur mobile (PWA)](#vue-rapide-sur-mobile-pwa)
+10. [Notifications push Android](#notifications-push-android)
+11. [API Status pour applications tierces](#api-status-pour-applications-tierces-ex-ios)
+12. [Coûts estimés](#coûts-estimés)
+13. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -167,6 +171,29 @@ Dans la console Firebase (https://console.firebase.google.com):
 | `lastUpdate` | timestamp | *(sélectionner date actuelle)* |
 
 7. Cliquer **Enregistrer**
+
+> Les collections `incidents`, `maintenances`, `userReports`, `contactMessages`, `fcmTokens` et `notificationLogs` sont créées automatiquement par l'application à la première écriture.
+
+### 6. Activer Firebase Cloud Messaging (pour les notifications push Android)
+
+1. Dans la console Firebase, aller dans **Build → Cloud Messaging**
+2. Vérifier que l'API est activée (elle l'est par défaut pour les nouveaux projets)
+3. Aller dans **Project Settings → Your apps → Add app (Android)**
+   - **Package name**: `ca.leremestenpanne.remstatus`
+   - Télécharger le fichier `google-services.json` généré
+   - Placer ce fichier dans `android-app/app/google-services.json` (**ne jamais commiter ce fichier**)
+
+### 7. Donner les permissions FCM au compte de service
+
+Le compte de service `rem-app` a besoin du rôle Firebase Cloud Messaging pour envoyer des notifications :
+
+```bash
+gcloud projects add-iam-policy-binding rem-status-prod \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="roles/firebase.sdkAdminServiceAgent"
+```
+
+> Ce rôle inclut `cloudmessaging.messages.create` nécessaire pour l'envoi FCM via le SDK Admin.
 
 ---
 
@@ -689,6 +716,83 @@ Pour une meilleure apparence sur l’écran d’accueil, ajoutez dans `public/` 
 - `icon-512.png` (512×512 px)
 
 Sans ces fichiers, le favicon est utilisé et l’ajout à l’écran d’accueil fonctionne quand même.
+
+---
+
+## Notifications push Android
+
+Les notifications push sont envoyées via **Firebase Cloud Messaging (FCM)** quand le statut global change (panne, perturbation, retour à la normale, seuil de signalements).
+
+### Fonctionnement
+
+```
+SMS Twilio / rapports utilisateurs / Facebook
+        ↓
+updateGlobalStatus() ou seuil manyReports (≥ 15 rapports/h)
+        ↓
+maybeSendNotifications(oldStatus, newStatus, affectedSections)
+        ↓  lit fcmTokens, filtre par stations favorites
+FCM → appareils Android
+        ↓
+notificationLogs (pour le tableau de bord admin)
+```
+
+### Collections Firestore
+
+| Collection | Description |
+|------------|-------------|
+| `fcmTokens/{sha256(token)}` | `{ token, createdAt, lastSeen, preferences.stations[] }` — un doc par appareil |
+| `notificationLogs/{auto}` | `{ timestamp, oldStatus, newStatus, sentCount }` — un doc par envoi |
+
+### Endpoint d'enregistrement
+
+```
+POST /api/push/register
+Content-Type: application/json
+
+{ "token": "<FCM_TOKEN>", "preferences": { "stations": ["mcgill", "gare-centrale"] } }
+```
+
+- Rate-limited : 10 requêtes / 10 minutes par IP
+- Token : 1–300 caractères
+- `stations` : IDs valides depuis `data/rem-stations.json`, max 19 items (tableau vide = toutes les alertes)
+
+```
+DELETE /api/push/register
+{ "token": "<FCM_TOKEN>" }
+```
+
+### Tableau de bord admin
+
+L'endpoint `GET /api/admin/notifications` (même token d'accès que les autres endpoints admin) retourne :
+
+```json
+{
+  "registeredTokens": 142,
+  "sentLast24h": 3450,
+  "events": [
+    { "timestamp": "...", "oldStatus": "ok", "newStatus": "panne", "sentCount": 138 }
+  ]
+}
+```
+
+Ces données s'affichent automatiquement dans la carte **Notifications Push** du tableau de bord admin (`/fr/admin/reports`).
+
+### github-services.json en CI
+
+Le fichier `google-services.json` doit être disponible pour compiler l'app. En CI (GitHub Actions), ajoutez-le comme secret :
+
+```bash
+# Encoder en base64
+base64 -i android-app/app/google-services.json | pbcopy
+```
+
+Puis dans **GitHub → Settings → Secrets → Actions** : ajouter `GOOGLE_SERVICES_JSON` avec la valeur base64. Mettre à jour `.github/workflows/deploy-android.yml` pour décoder et placer le fichier avant la compilation :
+
+```yaml
+- name: Write google-services.json
+  run: echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 --decode > android-app/app/google-services.json
+```
 
 ---
 
