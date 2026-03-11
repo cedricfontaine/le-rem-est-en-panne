@@ -17,6 +17,7 @@ jobs:
       HAS_SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON != '' }}
       VERSION_CODE: ${{ github.run_number }}
       VERSION_NAME: ${{ github.event_name == 'release' && github.event.release.tag_name != '' && github.event.release.tag_name || '1.0.2' }}
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -32,10 +33,41 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "tools platform-tools build-tools;35.0.0 platforms;android-35"
+      - name: Setup Android SDK packages
+        run: |
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager \
+            "tools" "platform-tools" "build-tools;35.0.0" "platforms;android-35" 2>&1 | tail -5
+
+      - name: Write google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          TARGET="$GITHUB_WORKSPACE/android-app/app/google-services.json"
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON secret is not set"
+            exit 1
+          fi
+          # Try base64 decode first (intended usage)
+          printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode --ignore-garbage \
+            > "$TARGET" 2>/dev/null || true
+          # If result is not valid JSON, treat secret as raw JSON
+          if ! python3 -m json.tool "$TARGET" > /dev/null 2>&1; then
+            echo "base64 decode did not produce valid JSON — treating secret as raw JSON"
+            printf '%s' "$GOOGLE_SERVICES_JSON" > "$TARGET"
+          fi
+          # Final validation
+          if [ ! -s "$TARGET" ]; then
+            echo "::error::google-services.json is empty — check the GOOGLE_SERVICES_JSON secret"
+            exit 1
+          fi
+          python3 -m json.tool "$TARGET" > /dev/null \
+            && echo "google-services.json OK ($(wc -c < "$TARGET") bytes)" \
+            || { echo "::error::google-services.json is not valid JSON"; exit 1; }
+          ls -la "$TARGET"
+          # Copy to src/release/ — the first location the google-services plugin searches
+          mkdir -p "$GITHUB_WORKSPACE/android-app/app/src/release"
+          cp "$TARGET" "$GITHUB_WORKSPACE/android-app/app/src/release/google-services.json"
+          echo "Copied to src/release/ — all locations populated"
 
       - name: Decode upload keystore
         if: ${{ env.HAS_KEYSTORE == 'true' }}
