@@ -65,7 +65,19 @@ jobs:
       - name: Debug service account identity
         if: ${{ env.HAS_SA_JSON == 'true' }}
         run: |
-          echo "${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}" | python3 -c "import sys,json; d=json.load(sys.stdin); print('client_email:', d['client_email']); print('project_id:', d['project_id'])"
+          SA_JSON="${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}"
+          echo "First 80 chars: ${SA_JSON:0:80}"
+          python3 -c "
+          import sys, json
+          raw = '''$SA_JSON'''
+          try:
+            d = json.loads(raw)
+            print('client_email:', d.get('client_email', 'NOT FOUND'))
+            print('project_id:', d.get('project_id', 'NOT FOUND'))
+          except Exception as e:
+            print('JSON parse error:', e)
+            print('Raw length:', len(raw))
+          " || true
 
       - name: Upload to Google Play (Internal testing)
         if: ${{ env.HAS_SA_JSON == 'true' && env.HAS_KEYSTORE == 'true' }}
