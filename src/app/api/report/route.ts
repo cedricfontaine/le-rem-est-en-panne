@@ -114,15 +114,20 @@ export async function POST(request: NextRequest) {
     const prevStatusDoc = await db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get();
     const prevGlobalStatus: string = prevStatusDoc.data()?.globalStatus ?? "ok";
 
+    // Extract device ID from Android app UA (e.g. "... REM-Status-Android/1.0 DeviceId/abc123def456789")
+    const userAgent = request.headers.get("user-agent")?.trim();
+    const deviceIdMatch = userAgent?.match(/DeviceId\/([a-f0-9]{16})/);
+    const deviceId = deviceIdMatch ? deviceIdMatch[1] : null;
+
     // Check if this IP already reported in the last hour
-    const existingReports = await db
+    const existingIpReport = await db
       .collection(COLLECTIONS.USER_REPORTS)
       .where("ipHash", "==", ipHash)
       .where("timestamp", ">=", oneHourAgo)
       .limit(1)
       .get();
 
-    if (!existingReports.empty) {
+    if (!existingIpReport.empty) {
       return NextResponse.json(
         {
           success: false,
@@ -132,9 +137,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Check if this device already reported in the last hour
+    if (deviceId) {
+      const existingDeviceReport = await db
+        .collection(COLLECTIONS.USER_REPORTS)
+        .where("deviceId", "==", deviceId)
+        .where("timestamp", ">=", oneHourAgo)
+        .limit(1)
+        .get();
+
+      if (!existingDeviceReport.empty) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "You have already reported a problem recently",
+          } as ReportResponse,
+          { status: 429 }
+        );
+      }
+    }
+
     // Create the report (store user-agent for web reports to help spot bots/abuse)
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
-    const userAgent = request.headers.get("user-agent")?.trim();
     const userAgentStored =
       userAgent && userAgent.length > 0 ? userAgent.slice(0, 512) : null;
 
@@ -146,6 +170,7 @@ export async function POST(request: NextRequest) {
       expiresAt,
       source: "web",
       ...(userAgentStored && { userAgent: userAgentStored }),
+      ...(deviceId && { deviceId }),
     });
 
     // Update the user reports count in status

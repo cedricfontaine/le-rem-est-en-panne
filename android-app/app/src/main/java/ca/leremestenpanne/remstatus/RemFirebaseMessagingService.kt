@@ -3,9 +3,11 @@ package ca.leremestenpanne.remstatus
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.abs
 
@@ -74,12 +76,23 @@ class RemFirebaseMessagingService : FirebaseMessagingService() {
         manager.notify(notificationId, notification)
     }
 
+    private fun getDeviceIdHash(): String? {
+        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+        if (androidId.isNullOrEmpty()) return null
+        return MessageDigest.getInstance("SHA-256")
+            .digest(androidId.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+            .substring(0, 16)
+    }
+
     private fun registerTokenWithBackend(token: String) {
         val baseUrl = getString(R.string.status_base_url).trim()
             .trimEnd('/')
         val url = "$baseUrl/api/push/register"
 
-        val json = """{"token":"$token","preferences":{"stations":[]}}"""
+        val deviceId = getDeviceIdHash()
+        val deviceIdField = if (deviceId != null) ""","deviceId":"$deviceId"""" else ""
+        val json = """{"token":"$token","preferences":{"stations":[]}$deviceIdField}"""
 
         Thread {
             try {
