@@ -37,6 +37,9 @@ jobs:
         with:
           packages: "tools platform-tools build-tools;35.0.0 platforms;android-35"
 
+      - name: Write google-services.json
+        run: echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 --decode > android-app/app/google-services.json
+
       - name: Decode upload keystore
         if: ${{ env.HAS_KEYSTORE == 'true' }}
         run: |

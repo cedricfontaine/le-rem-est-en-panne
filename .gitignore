@@ -59,3 +59,4 @@ android-app/app/build/
 android-app/build/
 android-app/play-store-upload-key.json
 *upload*.keystore
+android-app/app/google-services.json
