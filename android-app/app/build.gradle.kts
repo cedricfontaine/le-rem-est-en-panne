@@ -39,8 +39,8 @@ android {
         applicationId = "ca.leremestenpanne.remstatus"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 3
+        versionName = System.getenv("VERSION_NAME") ?: "1.0.2"
     }
 
     signingConfigs {
