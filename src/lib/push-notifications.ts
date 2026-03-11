@@ -1,0 +1,190 @@
+import { getDb, getApp, COLLECTIONS } from "@/lib/firebase-admin";
+import { getMessaging } from "firebase-admin/messaging";
+import { FieldValue } from "firebase-admin/firestore";
+import type { GlobalStatus } from "@/lib/types";
+
+// Sections adjacent to each station — used to filter notifications by preferred station
+const STATION_SECTIONS: Record<string, string[]> = {
+  "brossard":             ["brossard_du-quartier"],
+  "du-quartier":          ["brossard_du-quartier", "du-quartier_panama"],
+  "panama":               ["du-quartier_panama", "panama_ile-des-soeurs"],
+  "ile-des-soeurs":       ["panama_ile-des-soeurs", "ile-des-soeurs_gare-centrale"],
+  "gare-centrale":        ["ile-des-soeurs_gare-centrale", "gare-centrale_mcgill"],
+  "mcgill":               ["gare-centrale_mcgill", "mcgill_edouard-montpetit"],
+  "edouard-montpetit":    ["mcgill_edouard-montpetit", "edouard-montpetit_canora"],
+  "canora":               ["edouard-montpetit_canora", "canora_mont-royal"],
+  "mont-royal":           ["canora_mont-royal", "mont-royal_cote-de-liesse"],
+  "cote-de-liesse":       ["mont-royal_cote-de-liesse", "cote-de-liesse_montpellier"],
+  "montpellier":          ["cote-de-liesse_montpellier", "montpellier_du-ruisseau"],
+  "du-ruisseau":          ["montpellier_du-ruisseau", "du-ruisseau_bois-franc"],
+  "bois-franc":           ["du-ruisseau_bois-franc", "bois-franc_sunnybrooke"],
+  "sunnybrooke":          ["bois-franc_sunnybrooke", "sunnybrooke_roxboro-pierrefonds"],
+  "roxboro-pierrefonds":  ["sunnybrooke_roxboro-pierrefonds", "roxboro-pierrefonds_ile-bigras"],
+  "ile-bigras":           ["roxboro-pierrefonds_ile-bigras", "ile-bigras_sainte-dorothee"],
+  "sainte-dorothee":      ["ile-bigras_sainte-dorothee", "sainte-dorothee_grand-moulin"],
+  "grand-moulin":         ["sainte-dorothee_grand-moulin", "grand-moulin_deux-montagnes"],
+  "deux-montagnes":       ["grand-moulin_deux-montagnes"],
+};
+
+interface NotificationContent {
+  title_fr: string;
+  body_fr: string;
+  title_en: string;
+  body_en: string;
+}
+
+const NOTIFICATION_CONTENT: Partial<Record<GlobalStatus, NotificationContent>> = {
+  panne: {
+    title_fr: "🚨 Le REM est en panne",
+    body_fr: "Interruption de service en cours.",
+    title_en: "🚨 REM is down",
+    body_en: "Service interruption in progress.",
+  },
+  perturbation: {
+    title_fr: "⚠️ Perturbation sur le REM",
+    body_fr: "Des retards sont à prévoir.",
+    title_en: "⚠️ REM disruption",
+    body_en: "Delays expected.",
+  },
+  ok: {
+    title_fr: "✅ Le REM est de retour",
+    body_fr: "Le service a repris normalement.",
+    title_en: "✅ REM service resumed",
+    body_en: "Normal service has resumed.",
+  },
+  manyReports: {
+    title_fr: "🔶 Possiblement en panne",
+    body_fr: "Plusieurs utilisateurs signalent un problème.",
+    title_en: "🔶 Possible issue",
+    body_en: "Multiple users reported an issue.",
+  },
+};
+
+/** Returns true if any of the user's preferred stations is adjacent to an affected section. */
+function isRelevantForStations(
+  preferredStations: string[],
+  affectedSections: string[]
+): boolean {
+  if (preferredStations.length === 0) return true; // no preference → always notify
+  if (affectedSections.length === 0) return true;  // unknown scope → notify everyone
+
+  const affected = new Set(affectedSections);
+  return preferredStations.some((stationId) =>
+    (STATION_SECTIONS[stationId] ?? []).some((s) => affected.has(s))
+  );
+}
+
+/**
+ * Sends push notifications to all registered devices when the global status changes.
+ * No-op if oldStatus === newStatus or the new status has no notification template.
+ * Non-blocking: errors are logged but never thrown.
+ */
+export async function maybeSendNotifications(
+  oldStatus: GlobalStatus,
+  newStatus: GlobalStatus,
+  affectedSections: string[]
+): Promise<void> {
+  if (oldStatus === newStatus) return;
+
+  const content = NOTIFICATION_CONTENT[newStatus];
+  if (!content) return;
+
+  try {
+    const db = getDb();
+    const tokensSnap = await db.collection(COLLECTIONS.FCM_TOKENS).get();
+    if (tokensSnap.empty) return;
+
+    // Build filtered token list
+    const tokens: string[] = [];
+    tokensSnap.docs.forEach((doc) => {
+      const data = doc.data();
+      if (!data.token) return;
+      const preferred: string[] = data.preferences?.stations ?? [];
+      if (isRelevantForStations(preferred, affectedSections)) {
+        tokens.push(data.token as string);
+      }
+    });
+
+    if (tokens.length === 0) return;
+
+    const messaging = getMessaging(getApp());
+
+    // FCM multicast limit is 500 tokens per call
+    const BATCH_SIZE = 500;
+    const invalidTokens: string[] = [];
+
+    for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
+      const batch = tokens.slice(i, i + BATCH_SIZE);
+      const response = await messaging.sendEachForMulticast({
+        tokens: batch,
+        // notification payload → displayed by Android even when app is killed
+        notification: {
+          title: content.title_fr,
+          body: content.body_fr,
+        },
+        // data payload → available in onMessageReceived for locale-aware display
+        data: {
+          title_fr: content.title_fr,
+          body_fr: content.body_fr,
+          title_en: content.title_en,
+          body_en: content.body_en,
+          status: newStatus,
+        },
+        android: {
+          priority: "high",
+          notification: {
+            channelId: "rem_alerts",
+            sound: "default",
+          },
+        },
+      });
+
+      response.responses.forEach((res, idx) => {
+        if (!res.success) {
+          const code = res.error?.code;
+          if (
+            code === "messaging/invalid-registration-token" ||
+            code === "messaging/registration-token-not-registered"
+          ) {
+            invalidTokens.push(batch[idx]);
+          } else {
+            console.warn(`FCM send failed for token[${i + idx}]:`, res.error?.message);
+          }
+        }
+      });
+    }
+
+    // Clean up stale tokens (Firestore "in" limit is 30 per query — batch if needed)
+    if (invalidTokens.length > 0) {
+      const FIRESTORE_IN_LIMIT = 30;
+      let removed = 0;
+      for (let j = 0; j < invalidTokens.length; j += FIRESTORE_IN_LIMIT) {
+        const chunk = invalidTokens.slice(j, j + FIRESTORE_IN_LIMIT);
+        const staleSnap = await db
+          .collection(COLLECTIONS.FCM_TOKENS)
+          .where("token", "in", chunk)
+          .get();
+        const cleanupBatch = db.batch();
+        staleSnap.docs.forEach((doc) => cleanupBatch.delete(doc.ref));
+        await cleanupBatch.commit();
+        removed += staleSnap.size;
+      }
+      console.log(`Removed ${removed} stale FCM tokens`);
+    }
+
+    // Persist a log entry for the admin dashboard
+    await db.collection(COLLECTIONS.NOTIFICATION_LOGS).add({
+      timestamp: FieldValue.serverTimestamp(),
+      oldStatus,
+      newStatus,
+      sentCount: tokens.length,
+    });
+
+    console.log(
+      `Push notifications sent to ${tokens.length} device(s): ${oldStatus} → ${newStatus}`
+    );
+  } catch (error) {
+    // Notifications are non-critical — log but never propagate
+    console.error("push-notifications: failed to send:", error);
+  }
+}

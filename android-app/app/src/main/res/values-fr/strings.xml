@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Le REM est-il en panne?</string>
     <string name="status_base_url">https://www.le-rem-est-en-panne.ca</string>
+    <string name="notification_channel_name">Alertes REM</string>
+    <string name="notification_channel_description">Notifications de panne et de retour à la normale</string>
 </resources>

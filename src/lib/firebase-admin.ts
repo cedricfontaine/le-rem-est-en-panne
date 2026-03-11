@@ -41,6 +41,10 @@ export function getDb(): Firestore {
   return getFirebaseAdmin().db;
 }
 
+export function getApp() {
+  return getFirebaseAdmin().app;
+}
+
 // Collection references
 export const COLLECTIONS = {
   STATIONS: "stations",
@@ -50,6 +54,8 @@ export const COLLECTIONS = {
   USER_REPORTS: "userReports",
   STATUS: "status",
   CONTACT_MESSAGES: "contactMessages",
+  FCM_TOKENS: "fcmTokens",
+  NOTIFICATION_LOGS: "notificationLogs",
 } as const;
 
 export const STATUS_DOC_ID = "current";

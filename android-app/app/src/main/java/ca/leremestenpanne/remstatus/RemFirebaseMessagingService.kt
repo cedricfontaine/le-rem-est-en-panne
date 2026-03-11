@@ -1,0 +1,105 @@
+package ca.leremestenpanne.remstatus
+
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import java.util.Locale
+import kotlin.math.abs
+
+class RemFirebaseMessagingService : FirebaseMessagingService() {
+
+    /**
+     * Called when a new FCM token is generated (first install or token refresh).
+     * Registers the token with the backend so the server can send push notifications.
+     */
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        registerTokenWithBackend(token)
+    }
+
+    /**
+     * Called when the app is in the foreground and a data message arrives,
+     * or when the app receives a notification message while in the foreground.
+     * For background/killed state, Android displays the notification automatically
+     * using the `notification` payload we set on the server.
+     */
+    override fun onMessageReceived(message: RemoteMessage) {
+        super.onMessageReceived(message)
+
+        // Prefer locale-specific strings from data payload; fall back to notification payload
+        val isFrench = Locale.getDefault().language == "fr"
+        val title = if (isFrench) {
+            message.data["title_fr"] ?: message.notification?.title ?: getString(R.string.app_name)
+        } else {
+            message.data["title_en"] ?: message.notification?.title ?: getString(R.string.app_name)
+        }
+        val body = if (isFrench) {
+            message.data["body_fr"] ?: message.notification?.body ?: ""
+        } else {
+            message.data["body_en"] ?: message.notification?.body ?: ""
+        }
+
+        showNotification(title, body)
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+
+    private fun showNotification(title: String, body: String) {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(this, MainActivity.CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        // Use a stable but unique ID so multiple rapid notifications don't stack silently
+        val notificationId = abs(System.currentTimeMillis().toInt())
+        manager.notify(notificationId, notification)
+    }
+
+    private fun registerTokenWithBackend(token: String) {
+        val baseUrl = getString(R.string.status_base_url).trim()
+            .trimEnd('/')
+        val url = "$baseUrl/api/push/register"
+
+        val json = """{"token":"$token","preferences":{"stations":[]}}"""
+
+        Thread {
+            try {
+                val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                connection.apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                }
+                connection.outputStream.use { it.write(json.toByteArray()) }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    android.util.Log.w("RemFCM", "registerToken HTTP $code for $url")
+                }
+                connection.disconnect()
+            } catch (e: Exception) {
+                android.util.Log.w("RemFCM", "registerToken failed: ${e.message}")
+            }
+        }.start()
+    }
+}
