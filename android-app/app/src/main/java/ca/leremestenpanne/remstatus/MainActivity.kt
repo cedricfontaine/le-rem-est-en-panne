@@ -37,6 +37,7 @@ class MainActivity : AppCompatActivity() {
 
         createNotificationChannel()
         requestNotificationPermission()
+        RemFirebaseMessagingService.heartbeat(this)
 
         val webView = findViewById<WebView>(R.id.webview)
 
