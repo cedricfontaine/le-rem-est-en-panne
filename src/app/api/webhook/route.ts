@@ -108,7 +108,6 @@ export async function POST(request: NextRequest) {
     const prevStatus: GlobalStatus = prevStatusDoc.data()?.globalStatus ?? "ok";
 
     if (parsed.type === "reprise") {
-      // Reprise (including "reprise graduelle") = end of panne/perturbation: resolve all active incidents
       const activeIncidents = await db
         .collection(COLLECTIONS.INCIDENTS)
         .where("isActive", "==", true)
@@ -116,11 +115,25 @@ export async function POST(request: NextRequest) {
 
       const batch = db.batch();
 
+      const reprisesections = new Set(parsed.affectedSections);
+      const hasScope = reprisesections.size > 0;
+
       activeIncidents.docs.forEach((doc) => {
-        batch.update(doc.ref, {
-          isActive: false,
-          resolvedAt: now,
-        });
+        const incidentSections: string[] = doc.data().affectedSections ?? [];
+
+        // If the reprise targets specific sections, only resolve incidents
+        // whose sections overlap. A reprise with no sections (whole-network)
+        // resolves everything.
+        const overlaps =
+          !hasScope ||
+          incidentSections.some((s) => reprisesections.has(s));
+
+        if (overlaps) {
+          batch.update(doc.ref, {
+            isActive: false,
+            resolvedAt: now,
+          });
+        }
       });
 
       // Record reprise as inactive (reprise graduelle = service resuming, not an ongoing perturbation)

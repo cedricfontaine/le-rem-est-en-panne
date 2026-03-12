@@ -137,6 +137,11 @@ export async function maybeSendNotifications(
             sound: "default",
           },
         },
+        fcmOptions: {
+          // Enables segmentation in the FCM Data API (delivery rate, delay, priority downgrade)
+          // per status type — visible in the admin dashboard analytics
+          analyticsLabel: newStatus,
+        },
       });
 
       response.responses.forEach((res, idx) => {
