@@ -41,11 +41,13 @@ class MainActivity : AppCompatActivity() {
 
         val webView = findViewById<WebView>(R.id.webview)
 
-        // Push WebView content below the status bar
+        // Apply system bar insets as padding so content doesn't render behind
+        // the status bar. Required for Android 15+ (SDK 35) which enforces
+        // edge-to-edge and ignores setDecorFitsSystemWindows(true).
         ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->
-            val statusBar = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars())
-            view.setPadding(0, statusBar.top, 0, 0)
-            windowInsets
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
         }
 
         webView.webViewClient = WebViewClient()
