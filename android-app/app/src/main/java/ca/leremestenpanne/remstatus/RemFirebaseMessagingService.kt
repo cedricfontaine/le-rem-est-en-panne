@@ -2,10 +2,14 @@ package ca.leremestenpanne.remstatus
 
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.abs
 
@@ -17,7 +21,7 @@ class RemFirebaseMessagingService : FirebaseMessagingService() {
      */
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        registerTokenWithBackend(token)
+        registerToken(this, token)
     }
 
     /**
@@ -74,32 +78,59 @@ class RemFirebaseMessagingService : FirebaseMessagingService() {
         manager.notify(notificationId, notification)
     }
 
-    private fun registerTokenWithBackend(token: String) {
-        val baseUrl = getString(R.string.status_base_url).trim()
-            .trimEnd('/')
-        val url = "$baseUrl/api/push/register"
+    // ──────────────────────────────────────────────────────────────────────────
 
-        val json = """{"token":"$token","preferences":{"stations":[]}}"""
+    companion object {
 
-        Thread {
-            try {
-                val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                connection.apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    connectTimeout = 10_000
-                    readTimeout = 10_000
+        /**
+         * Call on every app launch to keep lastSeen up to date and catch silent
+         * token rotations that don't fire onNewToken (e.g. after a reinstall on
+         * the same device where the OS restored the old token).
+         */
+        fun heartbeat(context: Context) {
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token -> registerToken(context, token) }
+        }
+
+        private fun deviceIdHash(context: Context): String? {
+            val androidId = Settings.Secure.getString(
+                context.contentResolver, Settings.Secure.ANDROID_ID
+            )
+            if (androidId.isNullOrEmpty()) return null
+            return MessageDigest.getInstance("SHA-256")
+                .digest(androidId.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+                .substring(0, 16)
+        }
+
+        internal fun registerToken(context: Context, token: String) {
+            val baseUrl = context.getString(R.string.status_base_url).trim().trimEnd('/')
+            val url = "$baseUrl/api/push/register"
+
+            val deviceId = deviceIdHash(context)
+            val deviceIdField = if (deviceId != null) ""","deviceId":"$deviceId"""" else ""
+            val json = """{"token":"$token","preferences":{"stations":[]}$deviceIdField}"""
+
+            Thread {
+                try {
+                    val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    connection.apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        connectTimeout = 10_000
+                        readTimeout = 10_000
+                    }
+                    connection.outputStream.use { it.write(json.toByteArray()) }
+                    val code = connection.responseCode
+                    if (code !in 200..299) {
+                        android.util.Log.w("RemFCM", "registerToken HTTP $code for $url")
+                    }
+                    connection.disconnect()
+                } catch (e: Exception) {
+                    android.util.Log.w("RemFCM", "registerToken failed: ${e.message}")
                 }
-                connection.outputStream.use { it.write(json.toByteArray()) }
-                val code = connection.responseCode
-                if (code !in 200..299) {
-                    android.util.Log.w("RemFCM", "registerToken HTTP $code for $url")
-                }
-                connection.disconnect()
-            } catch (e: Exception) {
-                android.util.Log.w("RemFCM", "registerToken failed: ${e.message}")
-            }
-        }.start()
+            }.start()
+        }
     }
 }

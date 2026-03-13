@@ -70,7 +70,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
     }
 
-    const { token, preferences } = body;
+    const { token, preferences, deviceId } = body as {
+      token?: unknown;
+      preferences?: { stations?: unknown };
+      deviceId?: unknown;
+    };
 
     if (
       !token ||
@@ -97,6 +101,12 @@ export async function POST(request: NextRequest) {
       stations = validated;
     }
 
+    // Validate deviceId if provided (16 hex chars from Android ID hash)
+    const validatedDeviceId =
+      typeof deviceId === "string" && /^[a-f0-9]{16}$/.test(deviceId)
+        ? deviceId
+        : undefined;
+
     const db = getDb();
     const docId = tokenDocId(token.trim());
     const ref = db.collection(COLLECTIONS.FCM_TOKENS).doc(docId);
@@ -109,6 +119,9 @@ export async function POST(request: NextRequest) {
       if (stations !== undefined) {
         update["preferences.stations"] = stations;
       }
+      if (validatedDeviceId) {
+        update["deviceId"] = validatedDeviceId;
+      }
       await ref.update(update);
     } else {
       await ref.set({
@@ -118,6 +131,7 @@ export async function POST(request: NextRequest) {
         preferences: {
           stations: stations ?? [],
         },
+        ...(validatedDeviceId && { deviceId: validatedDeviceId }),
       });
     }
 

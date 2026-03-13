@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -14,7 +15,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import java.security.MessageDigest
 
 class MainActivity : AppCompatActivity() {
 
@@ -27,11 +30,14 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Android 15+ enforces edge-to-edge; handle insets manually
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         createNotificationChannel()
         requestNotificationPermission()
+        RemFirebaseMessagingService.heartbeat(this)
 
         val webView = findViewById<WebView>(R.id.webview)
 
@@ -51,7 +57,15 @@ class MainActivity : AppCompatActivity() {
         settings.domStorageEnabled = true
 
         val defaultUserAgent = settings.userAgentString
-        settings.userAgentString = "$defaultUserAgent REM-Status-Android/1.0"
+        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+        val deviceIdSuffix = if (!androidId.isNullOrEmpty()) {
+            val hash = MessageDigest.getInstance("SHA-256")
+                .digest(androidId.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+                .substring(0, 16)
+            " DeviceId/$hash"
+        } else ""
+        settings.userAgentString = "$defaultUserAgent REM-Status-Android/1.0$deviceIdSuffix"
 
         val baseUrl = getString(R.string.status_base_url).trim()
         val url = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
