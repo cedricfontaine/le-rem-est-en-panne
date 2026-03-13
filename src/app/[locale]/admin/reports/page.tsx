@@ -44,7 +44,10 @@ interface NotificationEvent {
   timestamp: string;
   oldStatus: string;
   newStatus: string;
+  attempted?: number;
   sentCount: number;
+  failureCount?: number;
+  errorCounts?: Record<string, number>;
 }
 
 interface NotificationStats {
@@ -396,18 +399,43 @@ export default function AdminReportsPage() {
                     <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
                       Événements récents
                     </p>
-                    <ul className="space-y-1">
+                    <ul className="space-y-2">
                       {notifStats.events.slice(0, 5).map((ev, idx) => (
-                        <li key={idx} className="text-xs text-gray-600 flex items-center gap-2">
-                          <span className="text-gray-400 shrink-0">
-                            {formatDate(ev.timestamp)}
-                          </span>
-                          <span>
-                            {getStatusLabel(ev.oldStatus)} → {getStatusLabel(ev.newStatus)}
-                          </span>
-                          <span className="ml-auto text-gray-500 shrink-0">
-                            {ev.sentCount} envoi{ev.sentCount !== 1 ? "s" : ""}
-                          </span>
+                        <li key={idx} className="text-xs text-gray-600">
+                          <div className="flex items-center gap-2">
+                            <span className="text-gray-400 shrink-0">
+                              {formatDate(ev.timestamp)}
+                            </span>
+                            <span>
+                              {getStatusLabel(ev.oldStatus)} → {getStatusLabel(ev.newStatus)}
+                            </span>
+                            <span className="ml-auto shrink-0">
+                              {ev.attempted != null ? (
+                                <>
+                                  <span className={ev.failureCount ? "text-emerald-600 font-medium" : "text-gray-500"}>
+                                    {ev.sentCount} ✓
+                                  </span>
+                                  {ev.failureCount ? (
+                                    <span className="text-red-500 font-medium ml-1">
+                                      {ev.failureCount} ✗
+                                    </span>
+                                  ) : null}
+                                  <span className="text-gray-400 ml-1">/ {ev.attempted}</span>
+                                </>
+                              ) : (
+                                <span className="text-gray-500">
+                                  {ev.sentCount} envoi{ev.sentCount !== 1 ? "s" : ""}
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                          {ev.errorCounts && Object.keys(ev.errorCounts).length > 0 && (
+                            <div className="mt-0.5 text-red-400">
+                              {Object.entries(ev.errorCounts).map(([code, count]) => (
+                                <span key={code} className="mr-2">{code}: {count}</span>
+                              ))}
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ul>
