@@ -112,6 +112,9 @@ export async function maybeSendNotifications(
     // FCM multicast limit is 500 tokens per call
     const BATCH_SIZE = 500;
     const invalidTokens: string[] = [];
+    let totalSuccess = 0;
+    let totalFailure = 0;
+    const errorCounts: Record<string, number> = {};
 
     for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
       const batch = tokens.slice(i, i + BATCH_SIZE);
@@ -139,19 +142,38 @@ export async function maybeSendNotifications(
         },
       });
 
+      const batchSuccess = response.successCount;
+      const batchFailure = response.failureCount;
+      totalSuccess += batchSuccess;
+      totalFailure += batchFailure;
+
+      console.log(
+        `FCM batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batchSuccess} ok, ${batchFailure} failed (tokens ${i}–${i + batch.length - 1})`
+      );
+
       response.responses.forEach((res, idx) => {
         if (!res.success) {
-          const code = res.error?.code;
+          const code = res.error?.code ?? "unknown";
+          errorCounts[code] = (errorCounts[code] ?? 0) + 1;
           if (
             code === "messaging/invalid-registration-token" ||
             code === "messaging/registration-token-not-registered"
           ) {
             invalidTokens.push(batch[idx]);
           } else {
-            console.warn(`FCM send failed for token[${i + idx}]:`, res.error?.message);
+            console.warn(
+              `FCM send failed for token[${i + idx}]: ${code} — ${res.error?.message}`
+            );
           }
         }
       });
+    }
+
+    if (totalFailure > 0) {
+      console.warn(
+        `FCM failure breakdown:`,
+        JSON.stringify(errorCounts)
+      );
     }
 
     // Clean up stale tokens (Firestore "in" limit is 30 per query — batch if needed)
@@ -177,11 +199,14 @@ export async function maybeSendNotifications(
       timestamp: FieldValue.serverTimestamp(),
       oldStatus,
       newStatus,
-      sentCount: tokens.length,
+      attempted: tokens.length,
+      sentCount: totalSuccess,
+      failureCount: totalFailure,
+      ...(Object.keys(errorCounts).length > 0 && { errorCounts }),
     });
 
     console.log(
-      `Push notifications sent to ${tokens.length} device(s): ${oldStatus} → ${newStatus}`
+      `Push notifications: ${totalSuccess}/${tokens.length} delivered (${totalFailure} failed): ${oldStatus} → ${newStatus}`
     );
   } catch (error) {
     // Notifications are non-critical — log but never propagate
