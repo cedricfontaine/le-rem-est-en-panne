@@ -162,7 +162,8 @@ export async function maybeSendNotifications(
           errorCounts[code] = (errorCounts[code] ?? 0) + 1;
           if (
             code === "messaging/invalid-registration-token" ||
-            code === "messaging/registration-token-not-registered"
+            code === "messaging/registration-token-not-registered" ||
+            code === "messaging/mismatched-credential"
           ) {
             invalidTokens.push(batch[idx]);
           } else {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Points to local dev server via: adb reverse tcp:3000 tcp:3000 -->
+    <string name="status_base_url">http://localhost:3000</string>
+</resources>

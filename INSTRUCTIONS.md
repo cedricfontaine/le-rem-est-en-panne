@@ -183,17 +183,23 @@ Dans la console Firebase (https://console.firebase.google.com):
    - Télécharger le fichier `google-services.json` généré
    - Placer ce fichier dans `android-app/app/google-services.json` (**ne jamais commiter ce fichier**)
 
-### 7. Donner les permissions FCM au compte de service
+### 7. Configurer le compte de service Firebase Admin SDK pour FCM
 
-Le compte de service `rem-app` a besoin du rôle Firebase Cloud Messaging pour envoyer des notifications :
+> ⚠️ **IMPORTANT** : Le compte de service `rem-app` **ne peut pas** envoyer des notifications FCM même avec le rôle `firebase.sdkAdminServiceAgent`. Il faut utiliser le compte de service `firebase-adminsdk` créé automatiquement par Firebase, qui est le seul à avoir les permissions effectives pour l'API FCM HTTP v1.
 
 ```bash
-gcloud projects add-iam-policy-binding rem-status-prod \
-  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
-  --role="roles/firebase.sdkAdminServiceAgent"
+# Générer une clé pour le compte firebase-adminsdk (créé automatiquement par Firebase)
+gcloud iam service-accounts keys create ./service-account-key.json \
+  --iam-account=firebase-adminsdk-fbsvc@rem-status-prod.iam.gserviceaccount.com
+
+# Créer (ou mettre à jour) le secret GCP avec cette clé
+gcloud secrets create firebase-service-account \
+  --data-file=./service-account-key.json
+# Si le secret existe déjà :
+# gcloud secrets versions add firebase-service-account --data-file=./service-account-key.json
 ```
 
-> Ce rôle inclut `cloudmessaging.messages.create` nécessaire pour l'envoi FCM via le SDK Admin.
+> Ce compte de service (`firebase-adminsdk-fbsvc@...`) est configuré par Firebase avec les droits `cloudmessaging.messages.create` nécessaires pour l'envoi FCM. C'est lui qui doit être dans le secret `firebase-service-account`.
 
 ---
 
@@ -633,6 +639,27 @@ firebase deploy --only firestore:indexes
 2. Vérifier que l'URL du webhook est correcte dans Twilio
 
 3. S'assurer que `NEXT_PUBLIC_BASE_URL` correspond exactement au domaine
+
+### Notifications FCM échouent avec `messaging/mismatched-credential`
+
+Malgré son nom trompeur, cette erreur peut signifier **deux choses différentes** :
+
+1. **Erreur de permissions** (`Permission 'cloudmessaging.messages.create' denied`) : le secret `firebase-service-account` contient les credentials du compte `rem-app` au lieu du compte `firebase-adminsdk-fbsvc`. Solution : régénérer la clé avec le bon compte (voir section 7 ci-dessus) et mettre à jour le secret, puis redéployer Cloud Run.
+
+2. **Vrai mismatch de projet** : les tokens FCM stockés dans Firestore appartiennent à un autre projet Firebase que celui utilisé par le serveur. Solution : vider la collection `fcmTokens` (`node scripts/wipe-fcm-tokens.js`) — les tokens se recréent automatiquement quand les utilisateurs ouvrent l'app.
+
+Pour vérifier quel compte est dans le secret :
+```bash
+gcloud secrets versions access latest --secret=firebase-service-account --project=rem-status-prod \
+  | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['client_email'])"
+# Doit afficher : firebase-adminsdk-fbsvc@rem-status-prod.iam.gserviceaccount.com
+```
+
+Pour tester l'envoi FCM manuellement :
+```bash
+FIREBASE_SERVICE_ACCOUNT=$(gcloud secrets versions access latest --secret=firebase-service-account --project=rem-status-prod) \
+node scripts/send-test-notification.js
+```
 
 ### Firestore retourne des erreurs de permission
 

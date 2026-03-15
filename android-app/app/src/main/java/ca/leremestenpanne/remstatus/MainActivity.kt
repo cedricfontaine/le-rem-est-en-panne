@@ -8,15 +8,17 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.webkit.WebSettings
+import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.security.MessageDigest
 
 class MainActivity : AppCompatActivity() {
@@ -40,15 +42,31 @@ class MainActivity : AppCompatActivity() {
         RemFirebaseMessagingService.heartbeat(this)
 
         val webView = findViewById<WebView>(R.id.webview)
+        val statusBarSpacer = findViewById<View>(R.id.status_bar_spacer)
+        val navBarSpacer = findViewById<View>(R.id.nav_bar_spacer)
 
-        // Apply system bar insets as padding so content doesn't render behind
-        // the status bar. Required for Android 15+ (SDK 35) which enforces
-        // edge-to-edge and ignores setDecorFitsSystemWindows(true).
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->
+        // Use dark status bar icons since the header background is white
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
+
+        // Apply system bar insets to the spacer views (not the WebView).
+        // setPadding on a WebView is unreliable — the internal web viewport
+        // ignores View padding. Resizing sibling spacers keeps the inset
+        // handling purely in the native layer.
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+
+            statusBarSpacer.layoutParams = (statusBarSpacer.layoutParams as LinearLayout.LayoutParams).apply {
+                height = insets.top
+            }
+            navBarSpacer.layoutParams = (navBarSpacer.layoutParams as LinearLayout.LayoutParams).apply {
+                height = insets.bottom
+            }
+
             WindowInsetsCompat.CONSUMED
         }
+
+        // Enable WebView remote debugging in debug builds (chrome://inspect)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         webView.webViewClient = WebViewClient()
 
