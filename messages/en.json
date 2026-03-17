@@ -116,6 +116,29 @@
     "androidInstructions": "On Android: menu (⋮), then « Add to Home Screen ».",
     "dismiss": "Dismiss"
   },
+  "notifications": {
+    "title": "Notifications",
+    "subtitle": "Set up alerts for your regular trips",
+    "addTimeslot": "Add a time slot",
+    "save": "Save",
+    "saveSoon": "Coming soon",
+    "empty": "No time slots yet. Tap + to add one.",
+    "boardingStation": "Boarding station",
+    "alightingStation": "Alighting station",
+    "remove": "Remove",
+    "backToStatus": "Status",
+    "headerLink": "Notification settings",
+    "days": {
+      "label": "Days",
+      "0": "Su",
+      "1": "Mo",
+      "2": "Tu",
+      "3": "We",
+      "4": "Th",
+      "5": "Fr",
+      "6": "Sa"
+    }
+  },
   "privacy": {
     "title": "Privacy policy",
     "intro": "This page describes privacy for the website and the REM Status Android app.",
