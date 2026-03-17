@@ -57,8 +57,8 @@ function DualRangeSlider({
 }: {
   start: number;
   end: number;
-  onChangeStart: (v: number) => void;
-  onChangeEnd: (v: number) => void;
+  onChangeStart: (_v: number) => void;
+  onChangeEnd: (_v: number) => void;
 }) {
   const sPct = rangePercent(start);
   const ePct = rangePercent(end);
@@ -133,14 +133,24 @@ function TimeslotCard({
 }: {
   slot: Timeslot;
   onRemove: () => void;
-  onToggleDay: (day: DayOfWeek) => void;
-  onChangeStart: (v: number) => void;
-  onChangeEnd: (v: number) => void;
-  onChangeBoardingStation: (v: string) => void;
-  onChangeAlightingStation: (v: string) => void;
+  onToggleDay: (_day: DayOfWeek) => void;
+  onChangeStart: (_v: number) => void;
+  onChangeEnd: (_v: number) => void;
+  onChangeBoardingStation: (_v: string) => void;
+  onChangeAlightingStation: (_v: string) => void;
 }) {
   const t = useTranslations("notifications");
   const locale = useLocale() as Locale;
+
+  const dayLabels: Record<DayOfWeek, string> = {
+    0: t("days.0"),
+    1: t("days.1"),
+    2: t("days.2"),
+    3: t("days.3"),
+    4: t("days.4"),
+    5: t("days.5"),
+    6: t("days.6"),
+  };
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 space-y-4">
@@ -158,8 +168,7 @@ function TimeslotCard({
                   : "bg-gray-100 text-gray-500 hover:bg-gray-200"
               }`}
             >
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {t(`days.${day}` as any)}
+              {dayLabels[day]}
             </button>
           ))}
         </div>
