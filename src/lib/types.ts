@@ -69,6 +69,7 @@ export interface UserReport {
   expiresAt: Date;
   source?: ReportSource;
   externalId?: string;
+  note?: string;
 }
 
 export interface CurrentStatus {
@@ -126,6 +127,7 @@ export interface StatusResponse {
 export interface ReportRequest {
   type: ReportType;
   stationId?: string;
+  note?: string;
 }
 
 export interface ReportResponse {

@@ -13,7 +13,6 @@ const STATUS_CONFIG = {
     text: "yes",
     description: "down",
     bgClass: "bg-red-600",
-    iconBg: "bg-red-700",
     icon: "✕",
     pulseClass: "animate-pulse-slow",
   },
@@ -21,7 +20,6 @@ const STATUS_CONFIG = {
     text: "disrupted",
     description: "disruption",
     bgClass: "bg-amber-500",
-    iconBg: "bg-amber-600",
     icon: "!",
     pulseClass: "",
   },
@@ -29,7 +27,6 @@ const STATUS_CONFIG = {
     text: "maintenance",
     description: "maintenanceActive",
     bgClass: "bg-blue-600",
-    iconBg: "bg-blue-700",
     icon: "⚙",
     pulseClass: "",
   },
@@ -37,7 +34,6 @@ const STATUS_CONFIG = {
     text: "no",
     description: "ok",
     bgClass: "bg-emerald-600",
-    iconBg: "bg-emerald-700",
     icon: "✓",
     pulseClass: "",
   },
@@ -45,7 +41,6 @@ const STATUS_CONFIG = {
     text: "maybe",
     description: "manyReports",
     bgClass: "bg-amber-400",
-    iconBg: "bg-amber-500",
     icon: "!",
     pulseClass: "",
   },
@@ -105,29 +100,20 @@ export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) 
           {/* Status Icon */}
           <div className="flex justify-center mb-4 sm:mb-6">
             <div
-              className={`
-                ${config.iconBg}
+              className="
+                bg-white/15
+                border border-white/20
                 w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24
                 rounded-full
                 flex items-center justify-center
                 text-3xl sm:text-4xl md:text-5xl
                 font-bold
-                shadow-lg
-              `}
+                pointer-events-none
+              "
             >
               {config.icon}
             </div>
           </div>
-
-          {/* Status Text */}
-          <h1 className={`
-            font-black tracking-tight mb-4
-            ${status === "maintenance" 
-              ? "text-3xl sm:text-4xl md:text-6xl lg:text-7xl" 
-              : "text-5xl sm:text-6xl md:text-8xl lg:text-9xl"}
-          `}>
-            {t(config.text)}
-          </h1>
 
           <p className="text-xl md:text-2xl font-medium opacity-90 mb-6">
             {t(config.description)}
