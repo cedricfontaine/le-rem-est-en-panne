@@ -21,6 +21,11 @@ export default function HomePage() {
   const [data, setData] = useState<StatusResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isAndroidApp, setIsAndroidApp] = useState(false);
+
+  useEffect(() => {
+    setIsAndroidApp(/REM-Status-Android/i.test(navigator.userAgent));
+  }, []);
 
   const fetchStatus = useCallback(async () => {
     setError(null);
@@ -92,7 +97,18 @@ export default function HomePage() {
                 </p>
               </div>
             </div>
-            <LanguageSwitcher />
+            <div className="flex items-center gap-1">
+              {isAndroidApp && (
+                <Link
+                  href={`/${locale}/notifications`}
+                  className="p-2 text-gray-500 hover:text-gray-700 rounded-lg hover:bg-gray-100"
+                  aria-label={t("notifications.headerLink")}
+                >
+                  🔔
+                </Link>
+              )}
+              <LanguageSwitcher />
+            </div>
           </div>
         </div>
       </header>

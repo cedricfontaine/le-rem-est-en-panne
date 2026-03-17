@@ -116,6 +116,29 @@
     "androidInstructions": "Sur Android : menu (⋮) puis « Ajouter à l'écran d'accueil ».",
     "dismiss": "Fermer"
   },
+  "notifications": {
+    "title": "Notifications",
+    "subtitle": "Configurez vos alertes pour vos trajets habituels",
+    "addTimeslot": "Ajouter une plage horaire",
+    "save": "Enregistrer",
+    "saveSoon": "Bientôt disponible",
+    "empty": "Aucune plage horaire. Appuyez sur + pour en ajouter une.",
+    "boardingStation": "Station de départ",
+    "alightingStation": "Station d'arrivée",
+    "remove": "Supprimer",
+    "backToStatus": "Statut",
+    "headerLink": "Paramètres de notification",
+    "days": {
+      "label": "Jours",
+      "0": "Di",
+      "1": "Lu",
+      "2": "Ma",
+      "3": "Me",
+      "4": "Je",
+      "5": "Ve",
+      "6": "Sa"
+    }
+  },
   "privacy": {
     "title": "Politique de confidentialité",
     "intro": "Cette page décrit la confidentialité du site et de l'application Android REM Status.",
