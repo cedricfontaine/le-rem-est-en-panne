@@ -17,6 +17,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
   const [step, setStep] = useState<Step>("closed");
   const [selectedType, setSelectedType] = useState<ReportType | null>(null);
   const [noteText, setNoteText] = useState("");
+  const [noteStation, setNoteStation] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<{
     type: "success" | "error";
@@ -73,6 +74,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
         setStep("closed");
         setSelectedType(null);
         setNoteText("");
+        setNoteStation("");
         onReportSubmitted?.();
       } else {
         setMessage({
@@ -97,6 +99,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
     setStep("closed");
     setSelectedType(null);
     setNoteText("");
+    setNoteStation("");
   };
 
   const handleBack = () => {
@@ -280,6 +283,36 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
             <p className="text-sm text-gray-500 mt-1">{t("inputNote")}</p>
           </div>
           <div className="p-4 space-y-3">
+            {/* Optional station picker */}
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">
+                {t("selectStation")}
+              </label>
+              <select
+                value={noteStation}
+                onChange={(e) => setNoteStation(e.target.value)}
+                disabled={isLoading}
+                className="
+                  w-full
+                  text-sm
+                  text-gray-800
+                  bg-gray-50
+                  border border-gray-200
+                  rounded-lg
+                  px-3 py-2.5
+                  focus:outline-none focus:ring-2 focus:ring-orange-300 focus:border-transparent
+                  disabled:opacity-50
+                "
+              >
+                <option value="">{t("noStation")}</option>
+                {sortedStations.map((station) => (
+                  <option key={station.id} value={station.id}>
+                    {station.name[locale]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <textarea
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
@@ -302,7 +335,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
               "
             />
             <button
-              onClick={() => submitReport("autre", null, noteText.trim() || undefined)}
+              onClick={() => submitReport("autre", noteStation || null, noteText.trim() || undefined)}
               disabled={isLoading}
               className="
                 w-full
