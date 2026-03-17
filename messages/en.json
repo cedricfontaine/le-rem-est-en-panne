@@ -46,6 +46,9 @@
     "noStation": "I don't know / General",
     "cancel": "Cancel",
     "back": "Back",
+    "inputNote": "Additional details (optional)",
+    "notePlaceholder": "Describe the issue...",
+    "submit": "Submit",
     "types": {
       "panne": "Complete outage",
       "retard": "Major delay",

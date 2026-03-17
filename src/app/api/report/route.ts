@@ -162,6 +162,8 @@ export async function POST(request: NextRequest) {
     const userAgentStored =
       userAgent && userAgent.length > 0 ? userAgent.slice(0, 512) : null;
 
+    const noteSanitized = body.note?.trim().slice(0, 500) || null;
+
     await db.collection(COLLECTIONS.USER_REPORTS).add({
       stationId: body.stationId || null,
       type: body.type,
@@ -169,6 +171,7 @@ export async function POST(request: NextRequest) {
       ipHash,
       expiresAt,
       source: "web",
+      ...(noteSanitized && { note: noteSanitized }),
       ...(userAgentStored && { userAgent: userAgentStored }),
       ...(deviceId && { deviceId }),
     });

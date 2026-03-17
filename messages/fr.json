@@ -46,6 +46,9 @@
     "noStation": "Je ne sais pas / Général",
     "cancel": "Annuler",
     "back": "Retour",
+    "inputNote": "Détails supplémentaires (optionnel)",
+    "notePlaceholder": "Décrivez le problème...",
+    "submit": "Envoyer",
     "types": {
       "panne": "Panne complète",
       "retard": "Retard important",
