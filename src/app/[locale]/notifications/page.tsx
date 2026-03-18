@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
@@ -62,6 +62,19 @@ function DualRangeSlider({
 }) {
   const sPct = rangePercent(start);
   const ePct = rangePercent(end);
+  const trackRef = useRef<HTMLDivElement>(null);
+  // Which thumb is dominant (on top) — determined at pointer-down time
+  const [dominant, setDominant] = useState<"start" | "end">("end");
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!trackRef.current) return;
+    const rect = trackRef.current.getBoundingClientRect();
+    const pct = (e.clientX - rect.left) / rect.width;
+    const value = REM_MIN + pct * (REM_MAX - REM_MIN);
+    const distToStart = Math.abs(value - start);
+    const distToEnd = Math.abs(value - end);
+    setDominant(distToStart <= distToEnd ? "start" : "end");
+  };
 
   return (
     <div>
@@ -69,7 +82,11 @@ function DualRangeSlider({
         <span>{minutesToLabel(start)}</span>
         <span>{minutesToLabel(end)}</span>
       </div>
-      <div className="relative h-6">
+      <div
+        ref={trackRef}
+        className="relative h-6"
+        onPointerDown={handlePointerDown}
+      >
         {/* Track background */}
         <div className="absolute top-1/2 -translate-y-1/2 left-0 right-0 h-2 rounded-full bg-gray-200 pointer-events-none" />
         {/* Active range */}
@@ -99,7 +116,7 @@ function DualRangeSlider({
             if (v < end - 15) onChangeStart(v);
           }}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-          style={{ zIndex: start > end - 60 ? 5 : 3 }}
+          style={{ zIndex: dominant === "start" ? 5 : 3 }}
         />
         {/* End input (invisible, covers full width) */}
         <input
@@ -113,7 +130,7 @@ function DualRangeSlider({
             if (v > start + 15) onChangeEnd(v);
           }}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-          style={{ zIndex: 4 }}
+          style={{ zIndex: dominant === "end" ? 5 : 3 }}
         />
       </div>
     </div>
