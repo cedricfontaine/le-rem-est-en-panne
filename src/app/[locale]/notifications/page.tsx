@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
 import { stations } from "@/lib/stations";
-import type { Locale } from "@/lib/types";
+import type { Locale, NotificationTimeslot } from "@/lib/types";
 
 const ANDROID_APP_UA_MARKER = "REM-Status-Android";
 
@@ -281,8 +281,7 @@ export default function NotificationsPage() {
         if (data?.timeslots?.length > 0) {
           // Re-attach a UI id for each slot
           setTimeslots(
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            data.timeslots.map((s: any) => ({ ...s, id: crypto.randomUUID() }))
+            (data.timeslots as NotificationTimeslot[]).map((s) => ({ ...s, id: crypto.randomUUID() }))
           );
         }
       })
