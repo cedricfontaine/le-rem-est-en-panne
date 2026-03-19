@@ -268,7 +268,7 @@ export default function NotificationsPage() {
   if (!checked) return null;
 
   const addTimeslot = () =>
-    setTimeslots((prev) => [createTimeslot(), ...prev]);
+    setTimeslots((prev) => [...prev, createTimeslot()]);
 
   const removeTimeslot = (id: string) =>
     setTimeslots((prev) => prev.filter((s) => s.id !== id));
@@ -312,15 +312,6 @@ export default function NotificationsPage() {
       <main className="max-w-3xl mx-auto px-4 py-6 space-y-4">
         <p className="text-sm text-gray-500">{t("subtitle")}</p>
 
-        {/* Add timeslot button */}
-        <button
-          onClick={addTimeslot}
-          className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-medium text-sm transition-colors"
-        >
-          <span className="text-lg leading-none">+</span>
-          {t("addTimeslot")}
-        </button>
-
         {/* Empty state */}
         {timeslots.length === 0 && (
           <p className="text-center py-10 text-gray-400 text-sm">
@@ -345,6 +336,15 @@ export default function NotificationsPage() {
             }
           />
         ))}
+
+        {/* Add timeslot button */}
+        <button
+          onClick={addTimeslot}
+          className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-medium text-sm transition-colors"
+        >
+          <span className="text-lg leading-none">+</span>
+          {t("addTimeslot")}
+        </button>
 
         {/* Save button */}
         {timeslots.length > 0 && (
