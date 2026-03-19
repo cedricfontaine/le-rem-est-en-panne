@@ -124,6 +124,14 @@ export interface StatusResponse {
   reportsByHour?: ReportsByHourEntry[];
 }
 
+export interface NotificationTimeslot {
+  days: number[];            // 0=Sun, 1=Mon, ..., 6=Sat
+  startMinutes: number;      // 300–1485 (05:00–24:45)
+  endMinutes: number;        // 315–1500 (05:15–01:00 next day)
+  boardingStationId: string;
+  alightingStationId: string;
+}
+
 export interface ReportRequest {
   type: ReportType;
   stationId?: string;

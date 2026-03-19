@@ -1,7 +1,8 @@
 import { getDb, getApp, COLLECTIONS } from "@/lib/firebase-admin";
 import { getMessaging } from "firebase-admin/messaging";
 import { FieldValue } from "firebase-admin/firestore";
-import type { GlobalStatus } from "@/lib/types";
+import type { GlobalStatus, NotificationTimeslot } from "@/lib/types";
+import { getSectionsBetweenStations } from "@/lib/stations";
 
 // Sections adjacent to each station — used to filter notifications by preferred station
 const STATION_SECTIONS: Record<string, string[]> = {
@@ -60,6 +61,86 @@ const NOTIFICATION_CONTENT: Partial<Record<GlobalStatus, NotificationContent>> =
   },
 };
 
+// ── Timeslot helpers ──────────────────────────────────────────────────────────
+
+/** Returns current time in Eastern timezone (America/Toronto). */
+function nowInEastern(): { dayOfWeek: number; minutes: number } {
+  const d = new Date();
+  // en-US gives reliable 3-letter weekday names (Mon, Tue, …) without periods
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Toronto",
+    weekday: "short",
+    hour: "numeric",
+    minute: "numeric",
+    hour12: false,
+  }).formatToParts(d);
+
+  const weekday = parts.find((p) => p.type === "weekday")?.value ?? "Mon";
+  // Some engines return "24" for midnight with hour12:false — normalise with % 24
+  const hour = parseInt(parts.find((p) => p.type === "hour")?.value ?? "0", 10) % 24;
+  const minute = parseInt(parts.find((p) => p.type === "minute")?.value ?? "0", 10);
+
+  const dayMap: Record<string, number> = {
+    Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
+  };
+
+  return { dayOfWeek: dayMap[weekday] ?? 0, minutes: hour * 60 + minute };
+}
+
+/**
+ * Returns true if the given timeslot matches the current Eastern time.
+ * Handles slots that cross midnight (endMinutes > 1440).
+ */
+function timeslotMatchesNow(
+  slot: NotificationTimeslot,
+  { dayOfWeek, minutes }: { dayOfWeek: number; minutes: number }
+): boolean {
+  const yesterday = (dayOfWeek - 1 + 7) % 7;
+
+  if (slot.endMinutes <= 1440) {
+    // Normal slot (no midnight crossing)
+    return slot.days.includes(dayOfWeek) && minutes >= slot.startMinutes && minutes <= slot.endMinutes;
+  } else {
+    // Slot crosses midnight: active on slot day from startMinutes to midnight,
+    // and on the following day from midnight to (endMinutes - 1440)
+    return (
+      (slot.days.includes(dayOfWeek) && minutes >= slot.startMinutes) ||
+      (slot.days.includes(yesterday) && minutes <= slot.endMinutes - 1440)
+    );
+  }
+}
+
+/**
+ * Returns true if the token should receive a notification based on its timeslots.
+ * - No timeslots → always notify (backward-compat)
+ * - Has timeslots → only notify if current Eastern time falls within a matching timeslot
+ *   AND the incident affects at least one section on that timeslot's route.
+ */
+function isRelevantForTimeslots(
+  timeslots: NotificationTimeslot[],
+  affectedSections: string[],
+  now: { dayOfWeek: number; minutes: number }
+): boolean {
+  if (timeslots.length === 0) return true;
+
+  const affectedSet = new Set(affectedSections);
+
+  for (const slot of timeslots) {
+    if (!timeslotMatchesNow(slot, now)) continue;
+
+    // If the incident scope is unknown, notify
+    if (affectedSections.length === 0) return true;
+
+    // Check if any section on this timeslot's route is affected
+    const routeSections = getSectionsBetweenStations(slot.boardingStationId, slot.alightingStationId);
+    if (routeSections.some((s) => affectedSet.has(s))) return true;
+  }
+
+  return false;
+}
+
+// ── Station helpers ───────────────────────────────────────────────────────────
+
 /** Returns true if any of the user's preferred stations is adjacent to an affected section. */
 function isRelevantForStations(
   preferredStations: string[],
@@ -95,14 +176,23 @@ export async function maybeSendNotifications(
     if (tokensSnap.empty) return;
 
     // Build filtered token list
+    const now = nowInEastern();
     const tokens: string[] = [];
     tokensSnap.docs.forEach((doc) => {
       const data = doc.data();
       if (!data.token) return;
-      const preferred: string[] = data.preferences?.stations ?? [];
-      if (isRelevantForStations(preferred, affectedSections)) {
-        tokens.push(data.token as string);
+
+      const timeslots: NotificationTimeslot[] = data.preferences?.timeslots ?? [];
+      const preferredStations: string[] = data.preferences?.stations ?? [];
+
+      let relevant: boolean;
+      if (timeslots.length > 0) {
+        relevant = isRelevantForTimeslots(timeslots, affectedSections, now);
+      } else {
+        relevant = isRelevantForStations(preferredStations, affectedSections);
       }
+
+      if (relevant) tokens.push(data.token as string);
     });
 
     if (tokens.length === 0) return;
