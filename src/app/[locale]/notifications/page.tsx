@@ -281,7 +281,11 @@ export default function NotificationsPage() {
         if (data?.timeslots?.length > 0) {
           // Re-attach a UI id for each slot
           setTimeslots(
-            (data.timeslots as NotificationTimeslot[]).map((s) => ({ ...s, id: crypto.randomUUID() }))
+            (data.timeslots as NotificationTimeslot[]).map((s) => ({
+              ...s,
+              days: s.days as DayOfWeek[],
+              id: crypto.randomUUID(),
+            }))
           );
         }
       })
