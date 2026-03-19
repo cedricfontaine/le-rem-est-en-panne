@@ -9,6 +9,10 @@ import type { Locale } from "@/lib/types";
 
 const ANDROID_APP_UA_MARKER = "REM-Status-Android";
 
+function getDeviceId(): string | null {
+  return navigator.userAgent.match(/DeviceId\/([a-f0-9]{16})/)?.[1] ?? null;
+}
+
 const REM_MIN = 300;  // 05:00 AM (minutes from midnight)
 const REM_MAX = 1500; // 01:00 AM next day
 
@@ -250,33 +254,76 @@ function TimeslotCard({
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
+type SaveState = "idle" | "loading" | "saved" | "error";
+
 export default function NotificationsPage() {
   const t = useTranslations("notifications");
   const locale = useLocale();
   const router = useRouter();
   const [timeslots, setTimeslots] = useState<Timeslot[]>([]);
   const [checked, setChecked] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
 
   useEffect(() => {
     if (!new RegExp(ANDROID_APP_UA_MARKER, "i").test(navigator.userAgent)) {
       router.replace(`/${locale}`);
-    } else {
-      setChecked(true);
+      return;
     }
+    setChecked(true);
+
+    // Load saved timeslots from backend
+    const deviceId = getDeviceId();
+    if (!deviceId) return;
+
+    fetch(`/api/push/preferences?deviceId=${deviceId}`)
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (data?.timeslots?.length > 0) {
+          // Re-attach a UI id for each slot
+          setTimeslots(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            data.timeslots.map((s: any) => ({ ...s, id: crypto.randomUUID() }))
+          );
+        }
+      })
+      .catch(() => {/* non-critical */});
   }, [locale, router]);
 
   if (!checked) return null;
 
+  const handleSave = async () => {
+    const deviceId = getDeviceId();
+    if (!deviceId) return;
+
+    setSaveState("loading");
+    try {
+      // Strip the UI-only `id` field before sending to the backend
+      const payload = timeslots.map(({ id: _id, ...rest }) => rest);
+      const res = await fetch("/api/push/preferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId, timeslots: payload }),
+      });
+      setSaveState(res.ok ? "saved" : "error");
+    } catch {
+      setSaveState("error");
+    }
+  };
+
   const addTimeslot = () =>
     setTimeslots((prev) => [...prev, createTimeslot()]);
 
-  const removeTimeslot = (id: string) =>
+  const removeTimeslot = (id: string) => {
     setTimeslots((prev) => prev.filter((s) => s.id !== id));
+    setSaveState("idle");
+  };
 
-  const updateTimeslot = (id: string, updates: Partial<Timeslot>) =>
+  const updateTimeslot = (id: string, updates: Partial<Timeslot>) => {
     setTimeslots((prev) =>
       prev.map((s) => (s.id === id ? { ...s, ...updates } : s))
     );
+    setSaveState("idle");
+  };
 
   const toggleDay = (id: string, day: DayOfWeek) =>
     setTimeslots((prev) =>
@@ -350,14 +397,26 @@ export default function NotificationsPage() {
         {timeslots.length > 0 && (
           <div className="pt-2">
             <button
-              disabled
-              className="w-full py-3 px-4 bg-emerald-600 text-white rounded-xl font-medium text-sm opacity-40 cursor-not-allowed"
+              onClick={handleSave}
+              disabled={saveState === "loading"}
+              className={`w-full py-3 px-4 rounded-xl font-medium text-sm transition-colors ${
+                saveState === "loading"
+                  ? "bg-emerald-600 text-white opacity-60 cursor-not-allowed"
+                  : saveState === "saved"
+                  ? "bg-emerald-700 text-white"
+                  : saveState === "error"
+                  ? "bg-red-600 text-white"
+                  : "bg-emerald-600 hover:bg-emerald-700 text-white"
+              }`}
             >
-              {t("save")}
+              {saveState === "loading"
+                ? t("saving")
+                : saveState === "saved"
+                ? t("saved")
+                : saveState === "error"
+                ? t("saveError")
+                : t("save")}
             </button>
-            <p className="text-center text-xs text-gray-400 mt-2">
-              {t("saveSoon")}
-            </p>
           </div>
         )}
       </main>
