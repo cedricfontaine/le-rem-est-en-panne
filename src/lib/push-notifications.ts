@@ -1,6 +1,7 @@
 import { getDb, getApp, COLLECTIONS } from "@/lib/firebase-admin";
 import { getMessaging } from "firebase-admin/messaging";
 import { FieldValue } from "firebase-admin/firestore";
+import { createHash } from "crypto";
 import type { GlobalStatus, NotificationTimeslot } from "@/lib/types";
 import { getSectionsBetweenStations } from "@/lib/stations";
 
@@ -139,6 +140,35 @@ function isRelevantForTimeslots(
   return false;
 }
 
+/**
+ * Returns the earliest future timeslot starting later today that is relevant
+ * to the given affected sections. Returns null if none found.
+ */
+function findNextRelevantSlot(
+  timeslots: NotificationTimeslot[],
+  affectedSections: string[],
+  now: { dayOfWeek: number; minutes: number }
+): { notifyAtDay: number; notifyAtMinutes: number } | null {
+  const affectedSet = new Set(affectedSections);
+  let best: { notifyAtDay: number; notifyAtMinutes: number } | null = null;
+
+  for (const slot of timeslots) {
+    if (!slot.days.includes(now.dayOfWeek)) continue;
+    if (slot.startMinutes <= now.minutes) continue;
+
+    if (affectedSections.length > 0) {
+      const routeSections = getSectionsBetweenStations(slot.boardingStationId, slot.alightingStationId);
+      if (!routeSections.some((s) => affectedSet.has(s))) continue;
+    }
+
+    if (best === null || slot.startMinutes < best.notifyAtMinutes) {
+      best = { notifyAtDay: now.dayOfWeek, notifyAtMinutes: slot.startMinutes };
+    }
+  }
+
+  return best;
+}
+
 // ── Station helpers ───────────────────────────────────────────────────────────
 
 /** Returns true if any of the user's preferred stations is adjacent to an affected section. */
@@ -175,9 +205,18 @@ export async function maybeSendNotifications(
     const tokensSnap = await db.collection(COLLECTIONS.FCM_TOKENS).get();
     if (tokensSnap.empty) return;
 
-    // Build filtered token list
+    const totalTokens = tokensSnap.size;
+    const isResolution = newStatus === "ok";
+
+    // Build filtered token list; also collect deferred candidates (timeslot-only)
     const now = nowInEastern();
     const tokens: string[] = [];
+    const deferredCandidates: Array<{
+      token: string;
+      notifyAtDay: number;
+      notifyAtMinutes: number;
+    }> = [];
+
     tokensSnap.docs.forEach((doc) => {
       const data = doc.data();
       if (!data.token) return;
@@ -185,17 +224,33 @@ export async function maybeSendNotifications(
       const timeslots: NotificationTimeslot[] = data.preferences?.timeslots ?? [];
       const preferredStations: string[] = data.preferences?.stations ?? [];
 
-      let relevant: boolean;
       if (timeslots.length > 0) {
-        relevant = isRelevantForTimeslots(timeslots, affectedSections, now);
+        if (isRelevantForTimeslots(timeslots, affectedSections, now)) {
+          tokens.push(data.token as string);
+        } else if (!isResolution) {
+          // Skipped by timeslot — check for a relevant slot later today
+          const futureSlot = findNextRelevantSlot(timeslots, affectedSections, now);
+          if (futureSlot) {
+            deferredCandidates.push({ token: data.token as string, ...futureSlot });
+          }
+        }
       } else {
-        relevant = isRelevantForStations(preferredStations, affectedSections);
+        if (isRelevantForStations(preferredStations, affectedSections)) {
+          tokens.push(data.token as string);
+        }
       }
-
-      if (relevant) tokens.push(data.token as string);
     });
 
-    if (tokens.length === 0) return;
+    // Always clear pending notifications on any status change
+    const pendingSnap = await db.collection(COLLECTIONS.PENDING_NOTIFICATIONS).get();
+    if (!pendingSnap.empty) {
+      const clearBatch = db.batch();
+      pendingSnap.docs.forEach((doc) => clearBatch.delete(doc.ref));
+      await clearBatch.commit();
+      console.log(`[push] Cleared ${pendingSnap.size} pending notifications (${isResolution ? "resolution" : "new incident"})`);
+    }
+
+    if (tokens.length === 0 && deferredCandidates.length === 0) return;
 
     const messaging = getMessaging(getApp());
 
@@ -206,106 +261,227 @@ export async function maybeSendNotifications(
     let totalFailure = 0;
     const errorCounts: Record<string, number> = {};
 
-    for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
-      const batch = tokens.slice(i, i + BATCH_SIZE);
-      const response = await messaging.sendEachForMulticast({
-        tokens: batch,
-        // notification payload → displayed by Android even when app is killed
-        notification: {
-          title: content.title_fr,
-          body: content.body_fr,
-        },
-        // data payload → available in onMessageReceived for locale-aware display
-        data: {
-          title_fr: content.title_fr,
-          body_fr: content.body_fr,
-          title_en: content.title_en,
-          body_en: content.body_en,
-          status: newStatus,
-        },
-        android: {
-          priority: "high",
+    if (tokens.length > 0) {
+      for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
+        const batch = tokens.slice(i, i + BATCH_SIZE);
+        const response = await messaging.sendEachForMulticast({
+          tokens: batch,
+          // notification payload → displayed by Android even when app is killed
           notification: {
-            channelId: "rem_alerts",
-            sound: "default",
+            title: content.title_fr,
+            body: content.body_fr,
           },
-        },
-        fcmOptions: {
-          // Enables segmentation in the FCM Data API (delivery rate, delay, priority downgrade)
-          // per status type — visible in the admin dashboard analytics
-          analyticsLabel: newStatus,
-        },
-      });
+          // data payload → available in onMessageReceived for locale-aware display
+          data: {
+            title_fr: content.title_fr,
+            body_fr: content.body_fr,
+            title_en: content.title_en,
+            body_en: content.body_en,
+            status: newStatus,
+          },
+          android: {
+            priority: "high",
+            notification: {
+              channelId: "rem_alerts",
+              sound: "default",
+            },
+          },
+          fcmOptions: {
+            // Enables segmentation in the FCM Data API (delivery rate, delay, priority downgrade)
+            // per status type — visible in the admin dashboard analytics
+            analyticsLabel: newStatus,
+          },
+        });
 
-      const batchSuccess = response.successCount;
-      const batchFailure = response.failureCount;
-      totalSuccess += batchSuccess;
-      totalFailure += batchFailure;
+        const batchSuccess = response.successCount;
+        const batchFailure = response.failureCount;
+        totalSuccess += batchSuccess;
+        totalFailure += batchFailure;
+
+        console.log(
+          `FCM batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batchSuccess} ok, ${batchFailure} failed (tokens ${i}–${i + batch.length - 1})`
+        );
+
+        response.responses.forEach((res, idx) => {
+          if (!res.success) {
+            const code = res.error?.code ?? "unknown";
+            errorCounts[code] = (errorCounts[code] ?? 0) + 1;
+            if (
+              code === "messaging/invalid-registration-token" ||
+              code === "messaging/registration-token-not-registered" ||
+              code === "messaging/mismatched-credential"
+            ) {
+              invalidTokens.push(batch[idx]);
+            } else {
+              console.warn(
+                `FCM send failed for token[${i + idx}]: ${code} — ${res.error?.message}`
+              );
+            }
+          }
+        });
+      }
+
+      if (totalFailure > 0) {
+        console.warn(
+          `FCM failure breakdown:`,
+          JSON.stringify(errorCounts)
+        );
+      }
+
+      // Clean up stale tokens (Firestore "in" limit is 30 per query — batch if needed)
+      if (invalidTokens.length > 0) {
+        const FIRESTORE_IN_LIMIT = 30;
+        let removed = 0;
+        for (let j = 0; j < invalidTokens.length; j += FIRESTORE_IN_LIMIT) {
+          const chunk = invalidTokens.slice(j, j + FIRESTORE_IN_LIMIT);
+          const staleSnap = await db
+            .collection(COLLECTIONS.FCM_TOKENS)
+            .where("token", "in", chunk)
+            .get();
+          const cleanupBatch = db.batch();
+          staleSnap.docs.forEach((doc) => cleanupBatch.delete(doc.ref));
+          await cleanupBatch.commit();
+          removed += staleSnap.size;
+        }
+        console.log(`Removed ${removed} stale FCM tokens`);
+      }
+
+      // Persist a log entry for the admin dashboard
+      await db.collection(COLLECTIONS.NOTIFICATION_LOGS).add({
+        timestamp: FieldValue.serverTimestamp(),
+        oldStatus,
+        newStatus,
+        totalTokens,
+        attempted: tokens.length,
+        sentCount: totalSuccess,
+        failureCount: totalFailure,
+        ...(Object.keys(errorCounts).length > 0 && { errorCounts }),
+      });
 
       console.log(
-        `FCM batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batchSuccess} ok, ${batchFailure} failed (tokens ${i}–${i + batch.length - 1})`
-      );
-
-      response.responses.forEach((res, idx) => {
-        if (!res.success) {
-          const code = res.error?.code ?? "unknown";
-          errorCounts[code] = (errorCounts[code] ?? 0) + 1;
-          if (
-            code === "messaging/invalid-registration-token" ||
-            code === "messaging/registration-token-not-registered" ||
-            code === "messaging/mismatched-credential"
-          ) {
-            invalidTokens.push(batch[idx]);
-          } else {
-            console.warn(
-              `FCM send failed for token[${i + idx}]: ${code} — ${res.error?.message}`
-            );
-          }
-        }
-      });
-    }
-
-    if (totalFailure > 0) {
-      console.warn(
-        `FCM failure breakdown:`,
-        JSON.stringify(errorCounts)
+        `Push notifications: ${totalSuccess}/${tokens.length} delivered (${totalFailure} failed): ${oldStatus} → ${newStatus}`
       );
     }
 
-    // Clean up stale tokens (Firestore "in" limit is 30 per query — batch if needed)
-    if (invalidTokens.length > 0) {
-      const FIRESTORE_IN_LIMIT = 30;
-      let removed = 0;
-      for (let j = 0; j < invalidTokens.length; j += FIRESTORE_IN_LIMIT) {
-        const chunk = invalidTokens.slice(j, j + FIRESTORE_IN_LIMIT);
-        const staleSnap = await db
-          .collection(COLLECTIONS.FCM_TOKENS)
-          .where("token", "in", chunk)
-          .get();
-        const cleanupBatch = db.batch();
-        staleSnap.docs.forEach((doc) => cleanupBatch.delete(doc.ref));
-        await cleanupBatch.commit();
-        removed += staleSnap.size;
+    // Write deferred candidates (only for new incidents, not resolutions)
+    if (!isResolution && deferredCandidates.length > 0) {
+      const deferBatch = db.batch();
+      for (const c of deferredCandidates) {
+        const docId = createHash("sha256").update(c.token).digest("hex").substring(0, 32);
+        deferBatch.set(db.collection(COLLECTIONS.PENDING_NOTIFICATIONS).doc(docId), {
+          token: c.token,
+          newStatus,
+          oldStatus,
+          affectedSections,
+          notifyAtDay: c.notifyAtDay,
+          notifyAtMinutes: c.notifyAtMinutes,
+          createdAt: FieldValue.serverTimestamp(),
+        });
       }
-      console.log(`Removed ${removed} stale FCM tokens`);
+      await deferBatch.commit();
+      console.log(`[push] Queued ${deferredCandidates.length} deferred notifications (earliest slot at ${Math.min(...deferredCandidates.map((c) => c.notifyAtMinutes))} min)`);
     }
-
-    // Persist a log entry for the admin dashboard
-    await db.collection(COLLECTIONS.NOTIFICATION_LOGS).add({
-      timestamp: FieldValue.serverTimestamp(),
-      oldStatus,
-      newStatus,
-      attempted: tokens.length,
-      sentCount: totalSuccess,
-      failureCount: totalFailure,
-      ...(Object.keys(errorCounts).length > 0 && { errorCounts }),
-    });
-
-    console.log(
-      `Push notifications: ${totalSuccess}/${tokens.length} delivered (${totalFailure} failed): ${oldStatus} → ${newStatus}`
-    );
   } catch (error) {
     // Notifications are non-critical — log but never propagate
     console.error("push-notifications: failed to send:", error);
+  }
+}
+
+/**
+ * Sends push notifications to users whose deferred timeslot has now started.
+ * Called every minute by the cron endpoint.
+ */
+export async function sendDeferredNotifications(): Promise<{ sent: number; skipped: number }> {
+  try {
+    const db = getDb();
+    const now = nowInEastern();
+
+    const pendingSnap = await db
+      .collection(COLLECTIONS.PENDING_NOTIFICATIONS)
+      .where("notifyAtDay", "==", now.dayOfWeek)
+      .where("notifyAtMinutes", "<=", now.minutes)
+      .get();
+
+    if (pendingSnap.empty) return { sent: 0, skipped: 0 };
+
+    const messaging = getMessaging(getApp());
+    let totalSent = 0;
+    let totalFailed = 0;
+    const errorCounts: Record<string, number> = {};
+    const BATCH_SIZE = 500;
+
+    // Group by newStatus (each group shares the same notification content)
+    const groups = new Map<
+      string,
+      { docs: FirebaseFirestore.QueryDocumentSnapshot[]; content: NotificationContent }
+    >();
+    let skipped = 0;
+
+    for (const doc of pendingSnap.docs) {
+      const status = doc.data().newStatus as GlobalStatus;
+      const content = NOTIFICATION_CONTENT[status];
+      if (!content) { skipped++; continue; }
+      if (!groups.has(status)) groups.set(status, { docs: [], content });
+      groups.get(status)!.docs.push(doc);
+    }
+
+    const deleteBatch = db.batch();
+
+    for (const [status, { docs, content }] of groups) {
+      const tokens = docs.map((d) => d.data().token as string);
+
+      for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
+        const batch = tokens.slice(i, i + BATCH_SIZE);
+        const resp = await messaging.sendEachForMulticast({
+          tokens: batch,
+          notification: { title: content.title_fr, body: content.body_fr },
+          data: {
+            title_fr: content.title_fr,
+            body_fr: content.body_fr,
+            title_en: content.title_en,
+            body_en: content.body_en,
+            status,
+          },
+          android: {
+            priority: "high",
+            notification: { channelId: "rem_alerts", sound: "default" },
+          },
+          fcmOptions: { analyticsLabel: `${status}_deferred` },
+        });
+
+        totalSent += resp.successCount;
+        totalFailed += resp.failureCount;
+
+        resp.responses.forEach((r) => {
+          if (!r.success) {
+            const c = r.error?.code ?? "unknown";
+            errorCounts[c] = (errorCounts[c] ?? 0) + 1;
+          }
+        });
+      }
+
+      docs.forEach((d) => deleteBatch.delete(d.ref));
+    }
+
+    await deleteBatch.commit();
+
+    const first = pendingSnap.docs[0].data();
+    await db.collection(COLLECTIONS.NOTIFICATION_LOGS).add({
+      timestamp: FieldValue.serverTimestamp(),
+      oldStatus: first.oldStatus,
+      newStatus: first.newStatus,
+      totalTokens: pendingSnap.size,
+      attempted: pendingSnap.size - skipped,
+      sentCount: totalSent,
+      failureCount: totalFailed,
+      deferred: true,
+      ...(Object.keys(errorCounts).length > 0 && { errorCounts }),
+    });
+
+    console.log(`[push-deferred] Sent ${totalSent}/${pendingSnap.size - skipped} deferred notifications`);
+    return { sent: totalSent, skipped };
+  } catch (error) {
+    console.error("[push-deferred] Failed:", error);
+    return { sent: 0, skipped: 0 };
   }
 }

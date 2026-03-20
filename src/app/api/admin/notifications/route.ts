@@ -67,10 +67,12 @@ export async function GET(request: Request) {
         timestamp: d.timestamp?.toDate().toISOString() ?? new Date().toISOString(),
         oldStatus: d.oldStatus as string,
         newStatus: d.newStatus as string,
+        totalTokens: d.totalTokens as number | undefined,
         attempted: d.attempted as number | undefined,
         sentCount: d.sentCount as number,
         failureCount: d.failureCount as number | undefined,
         errorCounts: d.errorCounts as Record<string, number> | undefined,
+        deferred: d.deferred as boolean | undefined,
       };
     });
 

@@ -56,6 +56,7 @@ export const COLLECTIONS = {
   CONTACT_MESSAGES: "contactMessages",
   FCM_TOKENS: "fcmTokens",
   NOTIFICATION_LOGS: "notificationLogs",
+  PENDING_NOTIFICATIONS: "pendingNotifications",
 } as const;
 
 export const STATUS_DOC_ID = "current";
