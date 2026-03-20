@@ -44,10 +44,12 @@ interface NotificationEvent {
   timestamp: string;
   oldStatus: string;
   newStatus: string;
+  totalTokens?: number;
   attempted?: number;
   sentCount: number;
   failureCount?: number;
   errorCounts?: Record<string, number>;
+  deferred?: boolean;
 }
 
 interface NotificationStats {
@@ -409,9 +411,21 @@ export default function AdminReportsPage() {
                             <span>
                               {getStatusLabel(ev.oldStatus)} → {getStatusLabel(ev.newStatus)}
                             </span>
-                            <span className="ml-auto shrink-0">
+                            {ev.deferred && (
+                              <span className="text-gray-400 bg-gray-100 rounded px-1 text-[10px] shrink-0">différé</span>
+                            )}
+                            <span className="ml-auto shrink-0 text-right">
                               {ev.attempted != null ? (
                                 <>
+                                  {ev.totalTokens != null && (
+                                    <span className="text-gray-400 mr-1">
+                                      {ev.totalTokens} total
+                                      {ev.totalTokens > ev.attempted
+                                        ? ` · ${ev.totalTokens - ev.attempted} filtré${ev.totalTokens - ev.attempted > 1 ? "s" : ""}`
+                                        : null}
+                                      {" · "}
+                                    </span>
+                                  )}
                                   <span className={ev.failureCount ? "text-emerald-600 font-medium" : "text-gray-500"}>
                                     {ev.sentCount} ✓
                                   </span>
