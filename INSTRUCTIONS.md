@@ -11,12 +11,13 @@ Ce guide détaille toutes les étapes pour déployer le site sur Google Cloud Pl
 5. [Configuration du domaine](#configuration-du-domaine)
 6. [Configuration Twilio](#configuration-twilio)
 7. [Configuration Cloud Scheduler (Agora RSS)](#configuration-cloud-scheduler-agora-rss)
-8. [Saisie des maintenances](#saisie-des-maintenances)
-9. [Vue rapide sur mobile (PWA)](#vue-rapide-sur-mobile-pwa)
-10. [Notifications push Android](#notifications-push-android)
-11. [API Status pour applications tierces](#api-status-pour-applications-tierces-ex-ios)
-12. [Coûts estimés](#coûts-estimés)
-13. [Troubleshooting](#troubleshooting)
+8. [Configuration Cloud Scheduler (Notifications différées)](#configuration-cloud-scheduler-notifications-différées)
+9. [Saisie des maintenances](#saisie-des-maintenances)
+10. [Vue rapide sur mobile (PWA)](#vue-rapide-sur-mobile-pwa)
+11. [Notifications push Android](#notifications-push-android)
+12. [API Status pour applications tierces](#api-status-pour-applications-tierces-ex-ios)
+13. [Coûts estimés](#coûts-estimés)
+14. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -236,6 +237,9 @@ echo -n "VOTRE_TWILIO_AUTH_TOKEN" | gcloud secrets create twilio-auth-token --da
 # Générer un token aléatoire sécurisé (ex: openssl rand -hex 32)
 echo -n "VOTRE_AGORA_RSS_CRON_TOKEN" | gcloud secrets create agora-rss-cron-token --data-file=-
 
+# Créer le secret pour les notifications différées (cron toutes les minutes)
+echo -n "VOTRE_DEFERRED_NOTIF_CRON_TOKEN" | gcloud secrets create deferred-notif-cron-token --data-file=-
+
 # Créer le secret pour la clé API Status (apps tierces, ex. iOS)
 # Générer une clé : openssl rand -hex 24
 # (Si vous n'utilisez pas encore d'app tierce, une valeur factice suffit ; le CI exige que le secret existe.)
@@ -251,6 +255,10 @@ gcloud secrets add-iam-policy-binding twilio-auth-token \
   --role="roles/secretmanager.secretAccessor"
 
 gcloud secrets add-iam-policy-binding agora-rss-cron-token \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+
+gcloud secrets add-iam-policy-binding deferred-notif-cron-token \
   --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
   --role="roles/secretmanager.secretAccessor"
 
@@ -280,7 +288,7 @@ gcloud run deploy rem-app \
   --region us-central1 \
   --allow-unauthenticated \
   --service-account rem-app@rem-status-prod.iam.gserviceaccount.com \
-  --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,FACEBOOK_INGEST_TOKEN=facebook-ingest-token:latest,APIFY_API_TOKEN=apify-api-token:latest,GEMINI_API_KEY=gemini-api-key:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest,STATUS_API_KEY=status-api-key:latest" \
+  --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,FACEBOOK_INGEST_TOKEN=facebook-ingest-token:latest,APIFY_API_TOKEN=apify-api-token:latest,GEMINI_API_KEY=gemini-api-key:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest,DEFERRED_NOTIF_CRON_TOKEN=deferred-notif-cron-token:latest,STATUS_API_KEY=status-api-key:latest" \
   --set-env-vars="NEXT_PUBLIC_BASE_URL=https://www.le-rem-est-en-panne.ca" \
   --memory 512Mi \
   --cpu 1 \
@@ -489,13 +497,93 @@ Si vous obtenez une erreur 401, vérifiez:
    gcloud run deploy rem-app \
      --image northamerica-northeast1-docker.pkg.dev/rem-status-prod/rem-images/rem-app:latest \
      --region us-central1 \
-     --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest,STATUS_API_KEY=status-api-key:latest"
+     --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest,DEFERRED_NOTIF_CRON_TOKEN=deferred-notif-cron-token:latest,STATUS_API_KEY=status-api-key:latest"
    ```
 
 5. **Vérifier les logs Cloud Run pour voir le message d'erreur détaillé:**
    ```bash
    gcloud run services logs read rem-app --region=us-central1 --limit=20 | grep "Agora RSS"
    ```
+
+---
+
+## Configuration Cloud Scheduler (Notifications différées)
+
+Quand un incident démarre, les utilisateurs dont le créneau horaire commence **plus tard dans la journée** sont mis en attente dans la collection Firestore `pendingNotifications`. Un job Cloud Scheduler appelle l'endpoint toutes les minutes pour envoyer ces notifications au bon moment.
+
+### 1. Créer le secret
+
+```bash
+# Générer un token sécurisé
+DEFERRED_TOKEN=$(openssl rand -hex 32)
+echo -n "$DEFERRED_TOKEN" | gcloud secrets create deferred-notif-cron-token --data-file=-
+
+# Donner accès au compte de service
+gcloud secrets add-iam-policy-binding deferred-notif-cron-token \
+  --member="serviceAccount:rem-app@rem-status-prod.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+```
+
+> Si le secret existe déjà (ex. lors d'un redéploiement) :
+> ```bash
+> gcloud secrets versions add deferred-notif-cron-token --data-file=-
+> ```
+
+### 2. Ajouter le secret à Cloud Run
+
+Redéployer en incluant `DEFERRED_NOTIF_CRON_TOKEN` dans `--set-secrets` (voir la section [Déploiement sur Cloud Run](#déploiement-sur-cloud-run)).
+
+### 3. Créer le job Cloud Scheduler
+
+```bash
+DEFERRED_TOKEN=$(gcloud secrets versions access latest --secret=deferred-notif-cron-token)
+
+gcloud scheduler jobs create http deferred-notifications-cron \
+  --location=us-central1 \
+  --schedule="* * * * *" \
+  --uri="https://www.le-rem-est-en-panne.ca/api/cron/deferred-notifications?token=${DEFERRED_TOKEN}" \
+  --http-method=GET \
+  --time-zone="America/Montreal" \
+  --description="Send deferred push notifications when a user's commute timeslot starts"
+```
+
+### 4. Mettre à jour le job existant
+
+```bash
+DEFERRED_TOKEN=$(gcloud secrets versions access latest --secret=deferred-notif-cron-token)
+
+gcloud scheduler jobs update http deferred-notifications-cron \
+  --location=us-central1 \
+  --uri="https://www.le-rem-est-en-panne.ca/api/cron/deferred-notifications?token=${DEFERRED_TOKEN}"
+```
+
+### 5. Tester manuellement
+
+```bash
+gcloud scheduler jobs run deferred-notifications-cron --location=us-central1
+```
+
+### 6. Vérifier les logs
+
+```bash
+gcloud run services logs read rem-app --region=us-central1 --limit=50 | grep "push-deferred"
+```
+
+### Fonctionnement
+
+```
+Incident démarre (panne / perturbation)
+        ↓
+maybeSendNotifications() — tokens dont le créneau est futur → pendingNotifications
+        ↓ (toutes les minutes)
+GET /api/cron/deferred-notifications
+        ↓
+sendDeferredNotifications() — notifyAtMinutes <= maintenant → FCM → delete doc
+        ↓
+Incident résolu → pendingNotifications vidée immédiatement
+```
+
+Les envois différés apparaissent dans le tableau de bord admin avec le badge **différé** et l'analyticsLabel FCM `{status}_deferred`.
 
 ---
 
@@ -758,18 +846,24 @@ SMS Twilio / rapports utilisateurs / Facebook
 updateGlobalStatus() ou seuil manyReports (≥ 15 rapports/h)
         ↓
 maybeSendNotifications(oldStatus, newStatus, affectedSections)
-        ↓  lit fcmTokens, filtre par stations favorites
-FCM → appareils Android
-        ↓
-notificationLogs (pour le tableau de bord admin)
+        ↓  lit fcmTokens, filtre par créneau horaire actif + sections affectées
+        ├─ créneau actif → FCM immédiat → notificationLogs
+        └─ créneau futur → pendingNotifications (envoi différé)
+                ↓ (toutes les minutes via Cloud Scheduler)
+        GET /api/cron/deferred-notifications
+                ↓  notifyAtMinutes <= maintenant
+        FCM → appareils Android → notificationLogs (deferred: true)
+        ↓ incident résolu
+        pendingNotifications vidée
 ```
 
 ### Collections Firestore
 
 | Collection | Description |
 |------------|-------------|
-| `fcmTokens/{sha256(token)}` | `{ token, createdAt, lastSeen, preferences.stations[] }` — un doc par appareil |
-| `notificationLogs/{auto}` | `{ timestamp, oldStatus, newStatus, sentCount }` — un doc par envoi |
+| `fcmTokens/{sha256(token)}` | `{ token, createdAt, lastSeen, preferences.stations[], preferences.timeslots[] }` — un doc par appareil |
+| `notificationLogs/{auto}` | `{ timestamp, oldStatus, newStatus, totalTokens, attempted, sentCount, failureCount, deferred? }` — un doc par envoi |
+| `pendingNotifications/{sha256(token)}` | `{ token, newStatus, oldStatus, affectedSections, notifyAtDay, notifyAtMinutes, createdAt }` — un doc par appareil en attente |
 
 ### Endpoint d'enregistrement
 
