@@ -24,7 +24,7 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: "tools platform-tools build-tools;35.0.0 platforms;android-35"
 
