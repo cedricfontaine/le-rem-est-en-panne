@@ -53,3 +53,25 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+
+  # Gradle (Android app)
+  - package-ecosystem: "gradle"
+    directory: "/android-app"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Montreal"
+    open-pull-requests-limit: 5
+    reviewers:
+      - "cedricfontaine"
+    labels:
+      - "dependencies"
+      - "gradle"
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
