@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
+import { autoResolveStaleIncidents } from "@/lib/auto-resolve-closed-day";
+import { updateGlobalStatus } from "@/lib/global-status";
 import type {
   CurrentStatus,
   Incident,
@@ -112,21 +114,38 @@ export async function GET(request: NextRequest) {
       .orderBy("timestamp", "desc")
       .get();
 
-    const activeIncidents: Incident[] = activeIncidentsSnap.docs.map((doc) => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        rawMessage: data.rawMessage,
-        type: data.type,
-        affectedSections: data.affectedSections || [],
-        affectedStations: data.affectedStations || [],
-        description: data.description,
-        timestamp: data.timestamp?.toDate() || new Date(),
-        resolvedAt: data.resolvedAt?.toDate() || null,
-        isActive: data.isActive,
-        source: data.source,
-      };
-    });
+    // Lazily close out any incident left active past the last REM end-of-day
+    // (01:00 ET). If the problem persists, REM sends a fresh SMS at service
+    // start; yesterday's alert would otherwise linger as a false positive.
+    const autoResolvedIds = await autoResolveStaleIncidents(
+      db,
+      activeIncidentsSnap.docs,
+      now,
+    );
+
+    const activeIncidents: Incident[] = activeIncidentsSnap.docs
+      .filter((doc) => !autoResolvedIds.has(doc.id))
+      .map((doc) => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          rawMessage: data.rawMessage,
+          type: data.type,
+          affectedSections: data.affectedSections || [],
+          affectedStations: data.affectedStations || [],
+          description: data.description,
+          timestamp: data.timestamp?.toDate() || new Date(),
+          resolvedAt: data.resolvedAt?.toDate() || null,
+          isActive: data.isActive,
+          source: data.source,
+        };
+      });
+
+    // Keep status/current in sync for non-/api/status consumers (admin, SDK)
+    // when we actually resolved something.
+    if (autoResolvedIds.size > 0) {
+      await updateGlobalStatus(db);
+    }
 
     // Get active maintenances (current or upcoming)
     const maintenancesSnap = await db
