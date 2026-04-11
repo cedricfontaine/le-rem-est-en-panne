@@ -44,6 +44,12 @@ export interface Incident {
   resolvedAt: Date | null;
   isActive: boolean;
   source: "twilio";
+  /** UUID shared by every incident in a chain of successive alerts/updates. */
+  chainId?: string;
+  /** Back-link to the incident this one replaced (if any). */
+  previousIncidentId?: string | null;
+  /** Forward-link set when a later alert supersedes this one. */
+  supersededByIncidentId?: string | null;
 }
 
 export interface Maintenance {
