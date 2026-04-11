@@ -1,10 +1,11 @@
+import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { validateRequest } from "twilio";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { parseSMS } from "@/lib/sms-parser";
 import { normalizeMessageForDedup } from "@/lib/format";
 import { maybeSendNotifications } from "@/lib/push-notifications";
-import { FieldValue } from "firebase-admin/firestore";
+import { updateGlobalStatus } from "@/lib/global-status";
 import type { GlobalStatus } from "@/lib/types";
 
 // GET method for testing/verification (Twilio webhooks use POST)
@@ -108,37 +109,97 @@ export async function POST(request: NextRequest) {
     const prevStatus: GlobalStatus = prevStatusDoc.data()?.globalStatus ?? "ok";
 
     if (parsed.type === "reprise") {
+      // Find every incident that belongs to an active chain, then cascade
+      // resolution across the whole chain if the reprise overlaps ANY of its
+      // members (active or already-superseded). This is necessary because we
+      // no longer union sections when superseding — a late "service normal"
+      // for an older segment must still close the chain it was part of.
       const activeIncidents = await db
         .collection(COLLECTIONS.INCIDENTS)
         .where("isActive", "==", true)
         .get();
 
-      const batch = db.batch();
-
       const reprisesections = new Set(parsed.affectedSections);
       const hasScope = reprisesections.size > 0;
 
+      // Collect chainIds of every currently-active chain. Fall back to the
+      // doc id for legacy incidents that don't have a chainId yet.
+      const activeChainIds = new Set<string>();
       activeIncidents.docs.forEach((doc) => {
-        const incidentSections: string[] = doc.data().affectedSections ?? [];
+        const chainId: string = doc.data().chainId ?? doc.id;
+        activeChainIds.add(chainId);
+      });
 
-        // If the reprise targets specific sections, only resolve incidents
-        // whose sections overlap. A reprise with no sections (whole-network)
-        // resolves everything.
-        const overlaps =
-          !hasScope ||
-          incidentSections.some((s) => reprisesections.has(s));
+      // Fetch every member of every active chain. Firestore `in` is limited
+      // to 30 values, so chunk if needed.
+      const chainIdList = [...activeChainIds];
+      const chainMemberDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+      for (let i = 0; i < chainIdList.length; i += 30) {
+        const chunk = chainIdList.slice(i, i + 30);
+        if (chunk.length === 0) continue;
+        const snap = await db
+          .collection(COLLECTIONS.INCIDENTS)
+          .where("chainId", "in", chunk)
+          .get();
+        chainMemberDocs.push(...snap.docs);
+      }
 
-        if (overlaps) {
+      // Legacy incidents with no chainId won't be returned by the chainId
+      // query above. Make sure the currently-active docs are also in the
+      // pool so their legacy "chain of one" (chainId == doc.id) is covered.
+      const seenIds = new Set(chainMemberDocs.map((d) => d.id));
+      activeIncidents.docs.forEach((doc) => {
+        if (!seenIds.has(doc.id)) {
+          chainMemberDocs.push(doc);
+          seenIds.add(doc.id);
+        }
+      });
+
+      // Group members by chainId and decide which chains match the reprise.
+      const membersByChain = new Map<
+        string,
+        FirebaseFirestore.QueryDocumentSnapshot[]
+      >();
+      for (const doc of chainMemberDocs) {
+        const chainId: string = doc.data().chainId ?? doc.id;
+        if (!activeChainIds.has(chainId)) continue; // only active chains
+        const bucket = membersByChain.get(chainId) ?? [];
+        bucket.push(doc);
+        membersByChain.set(chainId, bucket);
+      }
+
+      const chainsToResolve = new Set<string>();
+      for (const [chainId, members] of membersByChain) {
+        if (!hasScope) {
+          // Whole-network reprise resolves every active chain.
+          chainsToResolve.add(chainId);
+          continue;
+        }
+        const overlaps = members.some((m) => {
+          const sections: string[] = m.data().affectedSections ?? [];
+          return sections.some((s) => reprisesections.has(s));
+        });
+        if (overlaps) chainsToResolve.add(chainId);
+      }
+
+      const batch = db.batch();
+      const resolvedSections = new Set<string>();
+
+      for (const chainId of chainsToResolve) {
+        const members = membersByChain.get(chainId) ?? [];
+        for (const doc of members) {
           batch.update(doc.ref, {
             isActive: false,
             resolvedAt: now,
           });
+          const sections: string[] = doc.data().affectedSections ?? [];
+          sections.forEach((s) => resolvedSections.add(s));
         }
-      });
+      }
 
       // Record reprise as inactive (reprise graduelle = service resuming, not an ongoing perturbation)
-      const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
-      batch.set(incidentRef, {
+      const repriseRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+      batch.set(repriseRef, {
         rawMessage: smsBody,
         type: "reprise",
         affectedSections: parsed.affectedSections,
@@ -152,37 +213,23 @@ export async function POST(request: NextRequest) {
 
       await batch.commit();
 
+      // Notify against the full set of sections we just cleared so the push
+      // layer sees every user that was affected by any member of the chain.
+      const notifySections =
+        resolvedSections.size > 0
+          ? [...resolvedSections]
+          : parsed.affectedSections;
+
       // Update global status then notify
       const newStatus = await updateGlobalStatus(db);
-      await maybeSendNotifications(prevStatus, newStatus, parsed.affectedSections);
+      await maybeSendNotifications(prevStatus, newStatus, notifySections);
     } else {
-      // When REM sends a perturbation after a panne, it means the panne is over
-      if (parsed.type === "perturbation") {
-        const activeIncidentsSnap = await db
-          .collection(COLLECTIONS.INCIDENTS)
-          .where("isActive", "==", true)
-          .get();
-        const activePannes = activeIncidentsSnap.docs.filter(
-          (doc) => doc.data().type === "panne"
-        );
-        if (activePannes.length > 0) {
-          const resolveBatch = db.batch();
-          activePannes.forEach((doc) => {
-            resolveBatch.update(doc.ref, {
-              isActive: false,
-              resolvedAt: now,
-            });
-          });
-          await resolveBatch.commit();
-          console.warn(`Resolved ${activePannes.length} active panne(s) because new perturbation received`);
-        }
-      }
-
-      // Check for duplicates before creating new incident
-      // Look for similar messages in the last 30 minutes
+      // Check for duplicates before creating new incident.
+      // Look for similar messages in the last 30 minutes.
+      // Dedup runs BEFORE chaining so a repeated SMS doesn't churn the chain.
       const thirtyMinutesAgo = new Date(now.getTime() - 30 * 60 * 1000);
       const normalizedMessage = normalizeMessageForDedup(smsBody);
-      
+
       const recentIncidents = await db
         .collection(COLLECTIONS.INCIDENTS)
         .where("timestamp", ">=", thirtyMinutesAgo)
@@ -194,7 +241,7 @@ export async function POST(request: NextRequest) {
         const normalizedExisting = normalizeMessageForDedup(existingMessage);
         // Consider duplicate if normalized messages are very similar (same or almost same)
         return normalizedExisting === normalizedMessage ||
-               (normalizedMessage.length > 20 && 
+               (normalizedMessage.length > 20 &&
                 normalizedExisting.includes(normalizedMessage.substring(0, 50)) &&
                 normalizedMessage.includes(normalizedExisting.substring(0, 50)));
       });
@@ -204,9 +251,50 @@ export async function POST(request: NextRequest) {
         // Still update status in case other incidents changed
         await updateGlobalStatus(db);
       } else {
-        // Create new incident
-        const incidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
-        await incidentRef.set({
+        // Chain supersession: if any incident is currently active, this new
+        // alert replaces it. The predecessor is flipped to isActive:false
+        // with supersededByIncidentId set, but resolvedAt stays null — it's
+        // superseded, not resolved. The cascade in the reprise branch will
+        // fill resolvedAt in when the whole chain eventually resolves.
+        // Sections are NOT unioned: the frontend shows only the latest
+        // alert's scope (per user preference).
+        const activeIncidentsSnap = await db
+          .collection(COLLECTIONS.INCIDENTS)
+          .where("isActive", "==", true)
+          .get();
+
+        const newIncidentRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+        const batch = db.batch();
+
+        let chainId: string;
+        let previousIncidentId: string | null = null;
+
+        if (!activeIncidentsSnap.empty) {
+          // Most-recent active incident continues its chain.
+          const predecessors = [...activeIncidentsSnap.docs].sort((a, b) => {
+            const ta = a.data().timestamp?.toMillis?.() ?? 0;
+            const tb = b.data().timestamp?.toMillis?.() ?? 0;
+            return tb - ta;
+          });
+          const head = predecessors[0];
+          chainId = head.data().chainId ?? head.id; // legacy fallback
+          previousIncidentId = head.id;
+
+          for (const doc of predecessors) {
+            batch.update(doc.ref, {
+              isActive: false,
+              supersededByIncidentId: newIncidentRef.id,
+              // resolvedAt intentionally left untouched (null).
+            });
+          }
+          console.warn(
+            `Superseded ${predecessors.length} active incident(s) into chain ${chainId}`
+          );
+        } else {
+          chainId = randomUUID();
+        }
+
+        batch.set(newIncidentRef, {
           rawMessage: smsBody,
           type: parsed.type,
           affectedSections: parsed.affectedSections,
@@ -216,7 +304,12 @@ export async function POST(request: NextRequest) {
           resolvedAt: null,
           isActive: true,
           source: "twilio",
+          chainId,
+          previousIncidentId,
+          supersededByIncidentId: null,
         });
+
+        await batch.commit();
 
         // Update global status then notify
         const newStatus = await updateGlobalStatus(db);
@@ -241,75 +334,4 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-}
-
-async function updateGlobalStatus(
-  db: FirebaseFirestore.Firestore
-): Promise<GlobalStatus> {
-  // Get active incidents
-  const activeIncidents = await db
-    .collection(COLLECTIONS.INCIDENTS)
-    .where("isActive", "==", true)
-    .get();
-
-  // Get active maintenances
-  const now = new Date();
-  const activeMaintenances = await db
-    .collection(COLLECTIONS.MAINTENANCES)
-    .where("startDate", "<=", now)
-    .where("endDate", ">=", now)
-    .get();
-
-  // Get active user reports (last hour)
-  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-  const activeReports = await db
-    .collection(COLLECTIONS.USER_REPORTS)
-    .where("timestamp", ">=", oneHourAgo)
-    .get();
-
-  // Determine global status
-  let globalStatus: GlobalStatus = "ok";
-  const affectedSections: string[] = [];
-
-  // Collect affected sections from incidents
-  activeIncidents.docs.forEach((doc) => {
-    const data = doc.data();
-    if (data.type === "panne") {
-      globalStatus = "panne";
-    } else if (data.type === "perturbation" && globalStatus !== "panne") {
-      globalStatus = "perturbation";
-    }
-    if (data.affectedSections) {
-      affectedSections.push(...data.affectedSections);
-    }
-  });
-
-  // Check maintenances if no incidents
-  if (globalStatus === "ok" && !activeMaintenances.empty) {
-    globalStatus = "maintenance";
-    activeMaintenances.docs.forEach((doc) => {
-      const data = doc.data();
-      if (data.affectedSections) {
-        affectedSections.push(...data.affectedSections);
-      }
-    });
-  }
-
-  // Update status document
-  const statusRef = db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID);
-  await statusRef.set(
-    {
-      globalStatus,
-      hasActiveIncident: !activeIncidents.empty,
-      hasActiveMaintenance: !activeMaintenances.empty,
-      activeIncidentsCount: activeIncidents.size,
-      activeMaintenancesCount: activeMaintenances.size,
-      activeUserReports: activeReports.size,
-      affectedSections: [...new Set(affectedSections)],
-      lastUpdate: FieldValue.serverTimestamp(),
-    },
-    { merge: true }
-  );
-
-  return globalStatus;
 }
