@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import type { Incident, Locale } from "@/lib/types";
 import { getSectionLabel } from "@/lib/stations";
@@ -50,8 +51,27 @@ export function IncidentRow({
 }) {
   const t = useTranslations("history");
   const config = getTypeConfig(incident.type, incident.isActive);
+  const [expanded, setExpanded] = useState(false);
+  const description = stripUnsubscribeSuffix(incident.description);
+  const hasMoreSections = incident.affectedSections.length > 3;
+  const isExpandable = description.length > 120 || hasMoreSections;
+  const visibleSections =
+    expanded || !hasMoreSections
+      ? incident.affectedSections
+      : incident.affectedSections.slice(0, 3);
   return (
-    <div className={`${config.bg} p-5 transition-colors`}>
+    <button
+      type="button"
+      onClick={() => isExpandable && setExpanded((v) => !v)}
+      aria-expanded={isExpandable ? expanded : undefined}
+      aria-label={isExpandable ? t("expandDetails") : undefined}
+      disabled={!isExpandable}
+      className={`${config.bg} p-5 transition-colors w-full text-left block ${
+        isExpandable
+          ? "hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none cursor-pointer"
+          : "cursor-default"
+      }`}
+    >
       <div className="flex items-start justify-between gap-4 mb-2">
         <div className="flex items-center gap-2">
           {incident.isActive && (
@@ -61,16 +81,29 @@ export function IncidentRow({
             {incident.type}
           </span>
         </div>
-        <span className="text-xs text-gray-500">
-          {formatDate(incident.timestamp)}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-gray-500">
+            {formatDate(incident.timestamp)}
+          </span>
+          {isExpandable && (
+            <svg
+              className={`w-4 h-4 text-gray-400 transition-transform ${expanded ? "rotate-180" : ""}`}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          )}
+        </div>
       </div>
-      <p className="text-gray-800 text-sm mb-3 line-clamp-2">
-        {stripUnsubscribeSuffix(incident.description)}
+      <p className={`text-gray-800 text-sm mb-3 ${expanded ? "" : "line-clamp-2"}`}>
+        {description}
       </p>
       {incident.affectedSections.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-3">
-          {incident.affectedSections.slice(0, 3).map((sectionId) => (
+          {visibleSections.map((sectionId) => (
             <span
               key={sectionId}
               className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded"
@@ -78,7 +111,7 @@ export function IncidentRow({
               {getSectionLabel(sectionId, locale)}
             </span>
           ))}
-          {incident.affectedSections.length > 3 && (
+          {!expanded && hasMoreSections && (
             <span className="text-xs text-gray-400">
               +{incident.affectedSections.length - 3}
             </span>
@@ -93,7 +126,7 @@ export function IncidentRow({
           {t("duration")}: {formatDuration(incident.timestamp, incident.resolvedAt)}
         </div>
       )}
-    </div>
+    </button>
   );
 }
 

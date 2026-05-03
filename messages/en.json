@@ -80,7 +80,8 @@
     "incident": "Incident",
     "resolved": "Resolved",
     "ongoing": "Ongoing",
-    "duration": "Duration"
+    "duration": "Duration",
+    "expandDetails": "Show details"
   },
   "language": {
     "switch": "Français",
