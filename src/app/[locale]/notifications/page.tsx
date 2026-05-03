@@ -397,31 +397,29 @@ export default function NotificationsPage() {
         </button>
 
         {/* Save button */}
-        {timeslots.length > 0 && (
-          <div className="pt-2">
-            <button
-              onClick={handleSave}
-              disabled={saveState === "loading"}
-              className={`w-full py-3 px-4 rounded-xl font-medium text-sm transition-colors ${
-                saveState === "loading"
-                  ? "bg-emerald-600 text-white opacity-60 cursor-not-allowed"
-                  : saveState === "saved"
-                  ? "bg-emerald-700 text-white"
-                  : saveState === "error"
-                  ? "bg-red-600 text-white"
-                  : "bg-emerald-600 hover:bg-emerald-700 text-white"
-              }`}
-            >
-              {saveState === "loading"
-                ? t("saving")
+        <div className="pt-2">
+          <button
+            onClick={handleSave}
+            disabled={saveState === "loading"}
+            className={`w-full py-3 px-4 rounded-xl font-medium text-sm transition-colors ${
+              saveState === "loading"
+                ? "bg-emerald-600 text-white opacity-60 cursor-not-allowed"
                 : saveState === "saved"
-                ? t("saved")
+                ? "bg-emerald-700 text-white"
                 : saveState === "error"
-                ? t("saveError")
-                : t("save")}
-            </button>
-          </div>
-        )}
+                ? "bg-red-600 text-white"
+                : "bg-emerald-600 hover:bg-emerald-700 text-white"
+            }`}
+          >
+            {saveState === "loading"
+              ? t("saving")
+              : saveState === "saved"
+              ? t("saved")
+              : saveState === "error"
+              ? t("saveError")
+              : t("save")}
+          </button>
+        </div>
       </main>
     </div>
   );
