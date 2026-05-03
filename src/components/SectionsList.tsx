@@ -2,7 +2,7 @@
 
 import { useTranslations, useLocale } from "next-intl";
 import type { Locale } from "@/lib/types";
-import { getSectionLabel, getBranchName, getSectionById, sortSectionsByOrder } from "@/lib/stations";
+import { getSectionLabel, getLineName, getSectionById, sortSectionsByOrder } from "@/lib/stations";
 
 interface SectionsListProps {
   affectedSections: string[];
@@ -12,20 +12,19 @@ export default function SectionsList({ affectedSections }: SectionsListProps) {
   const t = useTranslations("sections");
   const locale = useLocale() as Locale;
 
-  // Group sections by branch
-  const sectionsByBranch: Record<string, string[]> = {};
+  // Group sections by line. A section can belong to multiple lines (shared
+  // trunk); list it under each so users see every line it disrupts.
+  const sectionsByLine: Record<string, string[]> = {};
   for (const sectionId of affectedSections) {
     const section = getSectionById(sectionId);
-    if (section) {
-      if (!sectionsByBranch[section.branch]) {
-        sectionsByBranch[section.branch] = [];
-      }
-      sectionsByBranch[section.branch].push(sectionId);
+    if (!section) continue;
+    for (const lineId of section.lines) {
+      if (!sectionsByLine[lineId]) sectionsByLine[lineId] = [];
+      sectionsByLine[lineId].push(sectionId);
     }
   }
 
-  // Ne rien afficher si aucune section valide
-  if (Object.keys(sectionsByBranch).length === 0) {
+  if (Object.keys(sectionsByLine).length === 0) {
     return null;
   }
 
@@ -40,13 +39,13 @@ export default function SectionsList({ affectedSections }: SectionsListProps) {
         </h3>
       </div>
       <div className="p-5 space-y-4">
-        {Object.entries(sectionsByBranch).map(([branch, sections]) => (
-          <div key={branch}>
+        {Object.entries(sectionsByLine).map(([lineId, sectionIds]) => (
+          <div key={lineId}>
             <h4 className="text-sm font-medium text-gray-500 mb-2 uppercase tracking-wide">
-              {getBranchName(branch, locale)}
+              {getLineName(lineId, locale)}
             </h4>
             <div className="flex flex-wrap gap-2">
-              {sortSectionsByOrder(sections).map((sectionId) => (
+              {sortSectionsByOrder(sectionIds).map((sectionId) => (
                 <span
                   key={sectionId}
                   className="inline-flex items-center gap-1.5 bg-red-100 text-red-800 px-3 py-1.5 rounded-lg text-sm font-medium"

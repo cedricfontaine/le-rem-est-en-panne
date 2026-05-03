@@ -190,7 +190,7 @@ export default function HistoryTimeline({
         <h3 className="font-semibold text-gray-900">{t("title")}</h3>
       </div>
       <div className="divide-y divide-gray-100">
-        {items.map((item, idx) => {
+        {items.map((item) => {
           if (item.kind === "communityReports") {
             return (
               <div
