@@ -35,13 +35,9 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
   const availableLines = activeLines();
   const allActiveStations = activeStations();
 
-  const stationsForLine = selectedLine
-    ? allActiveStations
-        .filter((s) => s.lines.includes(selectedLine))
-        .sort((a, b) => a.order - b.order)
-    : [];
+  const stationsForLine = [...allActiveStations].sort((a, b) => a.order - b.order);
 
-  const stationsForNote = [...allActiveStations].sort((a, b) => a.order - b.order);
+  const stationsForNote = stationsForLine;
 
   const handleTypeSelect = (type: ReportType) => {
     setSelectedType(type);
