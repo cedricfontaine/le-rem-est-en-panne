@@ -44,9 +44,9 @@
     "selectType": "Type de problème",
     "selectDirection": "Quelle direction?",
     "directions": {
-      "a1": "A1 — Rive-Sud",
-      "a3": "A3 — Ouest-de-l'Île",
-      "a4": "A4 — Deux-Montagnes"
+      "a1": "A1 — Direction Brossard",
+      "a3": "A3 — Direction Anse-à-l'Orme",
+      "a4": "A4 — Direction Deux-Montagnes"
     },
     "selectStation": "À quelle station?",
     "noStation": "Je ne sais pas / Général",
