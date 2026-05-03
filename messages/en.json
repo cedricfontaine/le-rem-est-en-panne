@@ -42,11 +42,11 @@
     "error": "Error submitting report",
     "alreadyReported": "You have already reported a problem recently",
     "selectType": "Problem type",
-    "selectDirection": "Which line?",
+    "selectDirection": "Which direction?",
     "directions": {
-      "a1": "A1 — South Shore",
-      "a3": "A3 — West Island",
-      "a4": "A4 — Deux-Montagnes"
+      "a1": "A1 — Direction Brossard",
+      "a3": "A3 — Direction Anse-à-l'Orme",
+      "a4": "A4 — Direction Deux-Montagnes"
     },
     "selectStation": "At which station?",
     "noStation": "I don't know / General",

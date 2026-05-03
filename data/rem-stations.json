@@ -284,18 +284,18 @@
   "lines": [
     {
       "id": "a1",
-      "name": { "fr": "A1 — Rive-Sud", "en": "A1 — South Shore" },
+      "name": { "fr": "A1 — Direction Brossard", "en": "A1 — Direction Brossard" },
       "color": "#00A651"
     },
     {
       "id": "a3",
-      "name": { "fr": "A3 — Ouest-de-l'Île", "en": "A3 — West Island" },
+      "name": { "fr": "A3 — Direction Anse-à-l'Orme", "en": "A3 — Direction Anse-à-l'Orme" },
       "color": "#00A651",
       "opensAt": "2026-05-18T05:00:00-04:00"
     },
     {
       "id": "a4",
-      "name": { "fr": "A4 — Deux-Montagnes", "en": "A4 — Deux-Montagnes" },
+      "name": { "fr": "A4 — Direction Deux-Montagnes", "en": "A4 — Direction Deux-Montagnes" },
       "color": "#00A651"
     }
   ]
