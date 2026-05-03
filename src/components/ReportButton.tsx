@@ -35,7 +35,11 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
   const availableLines = activeLines();
   const allActiveStations = activeStations();
 
-  const stationsForLine = [...allActiveStations].sort((a, b) => a.order - b.order);
+  // Direction Brossard = heading toward Brossard, so show far end first (descending order).
+  // All other directions = heading away from Brossard, ascending order makes sense.
+  const stationsForLine = [...allActiveStations].sort((a, b) =>
+    selectedLine === "a1" ? b.order - a.order : a.order - b.order
+  );
 
   const stationsForNote = stationsForLine;
 
