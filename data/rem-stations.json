@@ -3,116 +3,144 @@
     {
       "id": "brossard",
       "name": { "fr": "Brossard", "en": "Brossard" },
-      "branch": "sud",
+      "lines": ["a1"],
       "order": 1
     },
     {
       "id": "du-quartier",
       "name": { "fr": "Du Quartier", "en": "Du Quartier" },
-      "branch": "sud",
+      "lines": ["a1"],
       "order": 2
     },
     {
       "id": "panama",
       "name": { "fr": "Panama", "en": "Panama" },
-      "branch": "sud",
+      "lines": ["a1"],
       "order": 3
     },
     {
       "id": "ile-des-soeurs",
       "name": { "fr": "Île-des-Sœurs", "en": "Nuns' Island" },
-      "branch": "sud",
+      "lines": ["a1"],
       "order": 4
     },
     {
       "id": "gare-centrale",
       "name": { "fr": "Gare Centrale", "en": "Central Station" },
-      "branch": "tronc",
+      "lines": ["a1", "a3", "a4"],
       "order": 5
     },
     {
       "id": "mcgill",
       "name": { "fr": "McGill", "en": "McGill" },
-      "branch": "tronc",
+      "lines": ["a3", "a4"],
       "order": 6
     },
     {
       "id": "edouard-montpetit",
       "name": { "fr": "Édouard-Montpetit", "en": "Édouard-Montpetit" },
-      "branch": "tronc",
+      "lines": ["a3", "a4"],
       "order": 7
     },
     {
       "id": "canora",
       "name": { "fr": "Canora", "en": "Canora" },
-      "branch": "tronc",
+      "lines": ["a3", "a4"],
       "order": 8
     },
     {
       "id": "mont-royal",
       "name": { "fr": "Ville-de-Mont-Royal", "en": "Ville-de-Mont-Royal" },
-      "branch": "tronc",
+      "lines": ["a3", "a4"],
       "order": 9
     },
     {
       "id": "cote-de-liesse",
       "name": { "fr": "Côte-de-Liesse", "en": "Côte-de-Liesse" },
-      "branch": "nord",
+      "lines": ["a3", "a4"],
       "order": 10
     },
     {
       "id": "montpellier",
       "name": { "fr": "Montpellier", "en": "Montpellier" },
-      "branch": "nord",
+      "lines": ["a3", "a4"],
       "order": 11
     },
     {
       "id": "du-ruisseau",
       "name": { "fr": "Du Ruisseau", "en": "Du Ruisseau" },
-      "branch": "nord",
+      "lines": ["a3", "a4"],
       "order": 12
     },
     {
       "id": "bois-franc",
       "name": { "fr": "Bois-Franc", "en": "Bois-Franc" },
-      "branch": "nord",
+      "lines": ["a3", "a4"],
       "order": 13
     },
     {
       "id": "sunnybrooke",
       "name": { "fr": "Sunnybrooke", "en": "Sunnybrooke" },
-      "branch": "nord",
+      "lines": ["a4"],
       "order": 14
     },
     {
       "id": "roxboro-pierrefonds",
       "name": { "fr": "Pierrefonds-Roxboro", "en": "Pierrefonds-Roxboro" },
-      "branch": "nord",
+      "lines": ["a4"],
       "order": 15
     },
     {
       "id": "ile-bigras",
       "name": { "fr": "Île-Bigras", "en": "Île-Bigras" },
-      "branch": "nord",
+      "lines": ["a4"],
       "order": 16
     },
     {
       "id": "sainte-dorothee",
       "name": { "fr": "Sainte-Dorothée", "en": "Sainte-Dorothée" },
-      "branch": "nord",
+      "lines": ["a4"],
       "order": 17
     },
     {
       "id": "grand-moulin",
       "name": { "fr": "Grand-Moulin", "en": "Grand-Moulin" },
-      "branch": "nord",
+      "lines": ["a4"],
       "order": 18
     },
     {
       "id": "deux-montagnes",
       "name": { "fr": "Deux-Montagnes", "en": "Deux-Montagnes" },
-      "branch": "nord",
+      "lines": ["a4"],
       "order": 19
+    },
+    {
+      "id": "des-sources",
+      "name": { "fr": "Des Sources", "en": "Des Sources" },
+      "lines": ["a3"],
+      "order": 20,
+      "opensAt": "2026-05-18T05:00:00-04:00"
+    },
+    {
+      "id": "fairview-pointe-claire",
+      "name": { "fr": "Fairview–Pointe-Claire", "en": "Fairview–Pointe-Claire" },
+      "lines": ["a3"],
+      "order": 21,
+      "opensAt": "2026-05-18T05:00:00-04:00"
+    },
+    {
+      "id": "kirkland",
+      "name": { "fr": "Kirkland", "en": "Kirkland" },
+      "lines": ["a3"],
+      "order": 22,
+      "opensAt": "2026-05-18T05:00:00-04:00"
+    },
+    {
+      "id": "anse-a-l-orme",
+      "name": { "fr": "Anse-à-l'Orme", "en": "Anse-à-l'Orme" },
+      "lines": ["a3"],
+      "order": 23,
+      "opensAt": "2026-05-18T05:00:00-04:00"
     }
   ],
   "sections": [
@@ -120,125 +148,154 @@
       "id": "brossard_du-quartier",
       "fromStation": "brossard",
       "toStation": "du-quartier",
-      "branch": "sud"
+      "lines": ["a1"]
     },
     {
       "id": "du-quartier_panama",
       "fromStation": "du-quartier",
       "toStation": "panama",
-      "branch": "sud"
+      "lines": ["a1"]
     },
     {
       "id": "panama_ile-des-soeurs",
       "fromStation": "panama",
       "toStation": "ile-des-soeurs",
-      "branch": "sud"
+      "lines": ["a1"]
     },
     {
       "id": "ile-des-soeurs_gare-centrale",
       "fromStation": "ile-des-soeurs",
       "toStation": "gare-centrale",
-      "branch": "sud"
+      "lines": ["a1"]
     },
     {
       "id": "gare-centrale_mcgill",
       "fromStation": "gare-centrale",
       "toStation": "mcgill",
-      "branch": "tronc"
+      "lines": ["a3", "a4"]
     },
     {
       "id": "mcgill_edouard-montpetit",
       "fromStation": "mcgill",
       "toStation": "edouard-montpetit",
-      "branch": "tronc"
+      "lines": ["a3", "a4"]
     },
     {
       "id": "edouard-montpetit_canora",
       "fromStation": "edouard-montpetit",
       "toStation": "canora",
-      "branch": "tronc"
+      "lines": ["a3", "a4"]
     },
     {
       "id": "canora_mont-royal",
       "fromStation": "canora",
       "toStation": "mont-royal",
-      "branch": "tronc"
+      "lines": ["a3", "a4"]
     },
     {
       "id": "mont-royal_cote-de-liesse",
       "fromStation": "mont-royal",
       "toStation": "cote-de-liesse",
-      "branch": "nord"
+      "lines": ["a3", "a4"]
     },
     {
       "id": "cote-de-liesse_montpellier",
       "fromStation": "cote-de-liesse",
       "toStation": "montpellier",
-      "branch": "nord"
+      "lines": ["a3", "a4"]
     },
     {
       "id": "montpellier_du-ruisseau",
       "fromStation": "montpellier",
       "toStation": "du-ruisseau",
-      "branch": "nord"
+      "lines": ["a3", "a4"]
     },
     {
       "id": "du-ruisseau_bois-franc",
       "fromStation": "du-ruisseau",
       "toStation": "bois-franc",
-      "branch": "nord"
+      "lines": ["a3", "a4"]
     },
     {
       "id": "bois-franc_sunnybrooke",
       "fromStation": "bois-franc",
       "toStation": "sunnybrooke",
-      "branch": "nord"
+      "lines": ["a4"]
     },
     {
       "id": "sunnybrooke_roxboro-pierrefonds",
       "fromStation": "sunnybrooke",
       "toStation": "roxboro-pierrefonds",
-      "branch": "nord"
+      "lines": ["a4"]
     },
     {
       "id": "roxboro-pierrefonds_ile-bigras",
       "fromStation": "roxboro-pierrefonds",
       "toStation": "ile-bigras",
-      "branch": "nord"
+      "lines": ["a4"]
     },
     {
       "id": "ile-bigras_sainte-dorothee",
       "fromStation": "ile-bigras",
       "toStation": "sainte-dorothee",
-      "branch": "nord"
+      "lines": ["a4"]
     },
     {
       "id": "sainte-dorothee_grand-moulin",
       "fromStation": "sainte-dorothee",
       "toStation": "grand-moulin",
-      "branch": "nord"
+      "lines": ["a4"]
     },
     {
       "id": "grand-moulin_deux-montagnes",
       "fromStation": "grand-moulin",
       "toStation": "deux-montagnes",
-      "branch": "nord"
+      "lines": ["a4"]
+    },
+    {
+      "id": "bois-franc_des-sources",
+      "fromStation": "bois-franc",
+      "toStation": "des-sources",
+      "lines": ["a3"],
+      "opensAt": "2026-05-18T05:00:00-04:00"
+    },
+    {
+      "id": "des-sources_fairview-pointe-claire",
+      "fromStation": "des-sources",
+      "toStation": "fairview-pointe-claire",
+      "lines": ["a3"],
+      "opensAt": "2026-05-18T05:00:00-04:00"
+    },
+    {
+      "id": "fairview-pointe-claire_kirkland",
+      "fromStation": "fairview-pointe-claire",
+      "toStation": "kirkland",
+      "lines": ["a3"],
+      "opensAt": "2026-05-18T05:00:00-04:00"
+    },
+    {
+      "id": "kirkland_anse-a-l-orme",
+      "fromStation": "kirkland",
+      "toStation": "anse-a-l-orme",
+      "lines": ["a3"],
+      "opensAt": "2026-05-18T05:00:00-04:00"
     }
   ],
-  "branches": [
+  "lines": [
     {
-      "id": "sud",
-      "name": { "fr": "Rive-Sud", "en": "South Shore" },
+      "id": "a1",
+      "name": { "fr": "A1 — Rive-Sud", "en": "A1 — South Shore" },
       "color": "#00A651"
     },
     {
-      "id": "tronc",
-      "name": { "fr": "Centre-ville", "en": "Downtown" },
-      "color": "#00A651"
+      "id": "a3",
+      "name": { "fr": "A3 — Ouest-de-l'Île", "en": "A3 — West Island" },
+      "color": "#00A651",
+      "opensAt": "2026-05-18T05:00:00-04:00"
     },
     {
-      "id": "nord",
-      "name": { "fr": "Couronne Nord", "en": "North Shore" },
+      "id": "a4",
+      "name": { "fr": "A4 — Deux-Montagnes", "en": "A4 — Deux-Montagnes" },
       "color": "#00A651"
     }
   ]

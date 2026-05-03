@@ -1,6 +1,6 @@
 export type Locale = "fr" | "en";
 
-export type Branch = "sud" | "tronc" | "ouest" | "deux-montagnes";
+export type Line = "a1" | "a3" | "a4";
 
 export type GlobalStatus = "ok" | "perturbation" | "panne" | "maintenance" | "manyReports";
 
@@ -16,21 +16,25 @@ export interface LocalizedString {
 export interface Station {
   id: string;
   name: LocalizedString;
-  branch: Branch;
+  lines: Line[];
   order: number;
+  /** ISO timestamp; if set and in the future, station is hidden from UI. */
+  opensAt?: string;
 }
 
 export interface Section {
   id: string;
   fromStation: string;
   toStation: string;
-  branch: Branch;
+  lines: Line[];
+  opensAt?: string;
 }
 
-export interface BranchInfo {
-  id: Branch;
+export interface LineInfo {
+  id: Line;
   name: LocalizedString;
   color: string;
+  opensAt?: string;
 }
 
 export interface Incident {

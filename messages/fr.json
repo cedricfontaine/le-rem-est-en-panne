@@ -42,6 +42,12 @@
     "error": "Erreur lors du signalement",
     "alreadyReported": "Vous avez déjà signalé un problème récemment",
     "selectType": "Type de problème",
+    "selectDirection": "Quelle ligne?",
+    "directions": {
+      "a1": "A1 — Rive-Sud",
+      "a3": "A3 — Ouest-de-l'Île",
+      "a4": "A4 — Deux-Montagnes"
+    },
     "selectStation": "À quelle station?",
     "noStation": "Je ne sais pas / Général",
     "cancel": "Annuler",

@@ -19,13 +19,17 @@ const STATION_SECTIONS: Record<string, string[]> = {
   "cote-de-liesse":       ["mont-royal_cote-de-liesse", "cote-de-liesse_montpellier"],
   "montpellier":          ["cote-de-liesse_montpellier", "montpellier_du-ruisseau"],
   "du-ruisseau":          ["montpellier_du-ruisseau", "du-ruisseau_bois-franc"],
-  "bois-franc":           ["du-ruisseau_bois-franc", "bois-franc_sunnybrooke"],
+  "bois-franc":           ["du-ruisseau_bois-franc", "bois-franc_sunnybrooke", "bois-franc_des-sources"],
   "sunnybrooke":          ["bois-franc_sunnybrooke", "sunnybrooke_roxboro-pierrefonds"],
   "roxboro-pierrefonds":  ["sunnybrooke_roxboro-pierrefonds", "roxboro-pierrefonds_ile-bigras"],
   "ile-bigras":           ["roxboro-pierrefonds_ile-bigras", "ile-bigras_sainte-dorothee"],
   "sainte-dorothee":      ["ile-bigras_sainte-dorothee", "sainte-dorothee_grand-moulin"],
   "grand-moulin":         ["sainte-dorothee_grand-moulin", "grand-moulin_deux-montagnes"],
   "deux-montagnes":       ["grand-moulin_deux-montagnes"],
+  "des-sources":            ["bois-franc_des-sources", "des-sources_fairview-pointe-claire"],
+  "fairview-pointe-claire": ["des-sources_fairview-pointe-claire", "fairview-pointe-claire_kirkland"],
+  "kirkland":               ["fairview-pointe-claire_kirkland", "kirkland_anse-a-l-orme"],
+  "anse-a-l-orme":          ["kirkland_anse-a-l-orme"],
 };
 
 interface NotificationContent {
@@ -247,7 +251,7 @@ export async function maybeSendNotifications(
       const clearBatch = db.batch();
       pendingSnap.docs.forEach((doc) => clearBatch.delete(doc.ref));
       await clearBatch.commit();
-      console.log(`[push] Cleared ${pendingSnap.size} pending notifications (${isResolution ? "resolution" : "new incident"})`);
+      console.warn(`[push] Cleared ${pendingSnap.size} pending notifications (${isResolution ? "resolution" : "new incident"})`);
     }
 
     if (tokens.length === 0 && deferredCandidates.length === 0) return;
@@ -298,7 +302,7 @@ export async function maybeSendNotifications(
         totalSuccess += batchSuccess;
         totalFailure += batchFailure;
 
-        console.log(
+        console.warn(
           `FCM batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batchSuccess} ok, ${batchFailure} failed (tokens ${i}–${i + batch.length - 1})`
         );
 
@@ -343,7 +347,7 @@ export async function maybeSendNotifications(
           await cleanupBatch.commit();
           removed += staleSnap.size;
         }
-        console.log(`Removed ${removed} stale FCM tokens`);
+        console.warn(`Removed ${removed} stale FCM tokens`);
       }
 
       // Persist a log entry for the admin dashboard
@@ -358,7 +362,7 @@ export async function maybeSendNotifications(
         ...(Object.keys(errorCounts).length > 0 && { errorCounts }),
       });
 
-      console.log(
+      console.warn(
         `Push notifications: ${totalSuccess}/${tokens.length} delivered (${totalFailure} failed): ${oldStatus} → ${newStatus}`
       );
     }
@@ -379,7 +383,7 @@ export async function maybeSendNotifications(
         });
       }
       await deferBatch.commit();
-      console.log(`[push] Queued ${deferredCandidates.length} deferred notifications (earliest slot at ${Math.min(...deferredCandidates.map((c) => c.notifyAtMinutes))} min)`);
+      console.warn(`[push] Queued ${deferredCandidates.length} deferred notifications (earliest slot at ${Math.min(...deferredCandidates.map((c) => c.notifyAtMinutes))} min)`);
     }
   } catch (error) {
     // Notifications are non-critical — log but never propagate
@@ -478,7 +482,7 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
       ...(Object.keys(errorCounts).length > 0 && { errorCounts }),
     });
 
-    console.log(`[push-deferred] Sent ${totalSent}/${pendingSnap.size - skipped} deferred notifications`);
+    console.warn(`[push-deferred] Sent ${totalSent}/${pendingSnap.size - skipped} deferred notifications`);
     return { sent: totalSent, skipped };
   } catch (error) {
     console.error("[push-deferred] Failed:", error);

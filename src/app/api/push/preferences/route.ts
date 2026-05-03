@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import type { NotificationTimeslot } from "@/lib/types";
+import { getStationById, isOpen } from "@/lib/stations";
 
 // ── Rate limiting ─────────────────────────────────────────────────────────────
 import { createHash } from "crypto";
@@ -34,7 +35,14 @@ const VALID_STATION_IDS = new Set([
   "cote-de-liesse", "montpellier", "du-ruisseau", "bois-franc", "sunnybrooke",
   "roxboro-pierrefonds", "ile-bigras", "sainte-dorothee", "grand-moulin",
   "deux-montagnes",
+  // A3 (West Island) — gated by opensAt at runtime
+  "des-sources", "fairview-pointe-claire", "kirkland", "anse-a-l-orme",
 ]);
+
+function isStationAvailable(id: string): boolean {
+  const station = getStationById(id);
+  return !!station && isOpen(station);
+}
 
 const MAX_TIMESLOTS = 5;
 const MIN_START = 300;   // 05:00
@@ -71,6 +79,7 @@ function validateTimeslots(raw: unknown): NotificationTimeslot[] | null {
     // station IDs
     if (typeof boardingStationId !== "string" || !VALID_STATION_IDS.has(boardingStationId)) return null;
     if (typeof alightingStationId !== "string" || !VALID_STATION_IDS.has(alightingStationId)) return null;
+    if (!isStationAvailable(boardingStationId) || !isStationAvailable(alightingStationId)) return null;
 
     result.push({ days: days as number[], startMinutes, endMinutes, boardingStationId, alightingStationId });
   }

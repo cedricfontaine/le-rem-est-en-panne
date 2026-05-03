@@ -1,4 +1,4 @@
-import type { IncidentType } from "./types";
+import type { IncidentType, Line } from "./types";
 import { stripUnsubscribeSuffix } from "./format";
 import { stations, sections, getSectionsBetweenStations } from "./stations";
 
@@ -227,19 +227,32 @@ export function parseSMS(message: string): ParsedSMS {
     }
   }
 
-  // Check for branch mentions (as fallback)
-  const branchKeywords: Record<string, string[]> = {
-    sud: ["rive-sud", "rive sud"],
-    ouest: ["aéroport", "aeroport", "yul", "airport"],
-    "deux-montagnes": ["deux-montagnes", "deux montagnes"],
+  // Check for line mentions (as fallback)
+  const lineKeywords: Record<Line, string[]> = {
+    a1: ["rive-sud", "rive sud", "ligne a1", "brossard"],
+    a3: [
+      "ligne a3",
+      "ouest-de-l'ile",
+      "ouest-de-l'île",
+      "anse-a-l'orme",
+      "anse-à-l'orme",
+      "anse a l'orme",
+      "kirkland",
+      "fairview",
+      "des sources",
+      "aéroport",
+      "aeroport",
+      "yul",
+      "airport",
+    ],
+    a4: ["ligne a4", "deux-montagnes", "deux montagnes"],
   };
 
-  for (const [branch, keywords] of Object.entries(branchKeywords)) {
+  for (const [line, keywords] of Object.entries(lineKeywords) as [Line, string[]][]) {
     if (keywords.some((kw) => lowerMessage.includes(kw))) {
-      // Add all sections of this branch if not already affected
       for (const section of sections) {
         if (
-          section.branch === branch &&
+          section.lines.includes(line) &&
           !affectedSections.includes(section.id)
         ) {
           affectedSections.push(section.id);

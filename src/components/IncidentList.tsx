@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import type { Incident, Locale } from "@/lib/types";
-import { getSectionLabel } from "@/lib/stations";
+import { getSectionLabel, getLinesForSections } from "@/lib/stations";
 import { stripUnsubscribeSuffix } from "@/lib/format";
 
 interface IncidentListProps {
@@ -38,15 +38,15 @@ function getTypeConfig(type: string, isActive: boolean) {
 
 export function IncidentRow({
   incident,
-  showActive = false,
+  showActive: _showActive = false,
   formatDate,
   formatDuration,
   locale,
 }: {
   incident: Incident;
   showActive?: boolean;
-  formatDate: (d: Date) => string;
-  formatDuration: (start: Date, end: Date | null) => string;
+  formatDate: (_d: Date) => string;
+  formatDuration: (_start: Date, _end: Date | null) => string;
   locale: Locale;
 }) {
   const t = useTranslations("history");
@@ -59,6 +59,7 @@ export function IncidentRow({
     expanded || !hasMoreSections
       ? incident.affectedSections
       : incident.affectedSections.slice(0, 3);
+  const affectedLines = getLinesForSections(incident.affectedSections);
   return (
     <button
       type="button"
@@ -73,13 +74,21 @@ export function IncidentRow({
       }`}
     >
       <div className="flex items-start justify-between gap-4 mb-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {incident.isActive && (
             <span className={`w-2 h-2 ${config.dot} rounded-full animate-pulse`}></span>
           )}
           <span className={`text-xs font-semibold uppercase px-2 py-0.5 rounded ${config.badge}`}>
             {incident.type}
           </span>
+          {affectedLines.map((line) => (
+            <span
+              key={line}
+              className="text-xs font-semibold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800"
+            >
+              {line.toUpperCase()}
+            </span>
+          ))}
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-gray-500">

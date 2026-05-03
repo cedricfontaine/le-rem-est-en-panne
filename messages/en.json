@@ -42,6 +42,12 @@
     "error": "Error submitting report",
     "alreadyReported": "You have already reported a problem recently",
     "selectType": "Problem type",
+    "selectDirection": "Which line?",
+    "directions": {
+      "a1": "A1 — South Shore",
+      "a3": "A3 — West Island",
+      "a4": "A4 — Deux-Montagnes"
+    },
     "selectStation": "At which station?",
     "noStation": "I don't know / General",
     "cancel": "Cancel",

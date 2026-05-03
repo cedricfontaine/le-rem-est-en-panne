@@ -2,20 +2,21 @@
 
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import type { ReportType, ReportResponse, Locale } from "@/lib/types";
-import { stations } from "@/lib/stations";
+import type { ReportType, ReportResponse, Locale, Line } from "@/lib/types";
+import { activeStations, activeLines } from "@/lib/stations";
 
 interface ReportButtonProps {
   onReportSubmitted?: () => void;
 }
 
-type Step = "closed" | "selectType" | "selectStation" | "inputNote";
+type Step = "closed" | "selectType" | "selectLine" | "selectStation" | "inputNote";
 
 export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
   const t = useTranslations("report");
   const locale = useLocale() as Locale;
   const [step, setStep] = useState<Step>("closed");
   const [selectedType, setSelectedType] = useState<ReportType | null>(null);
+  const [selectedLine, setSelectedLine] = useState<Line | null>(null);
   const [noteText, setNoteText] = useState("");
   const [noteStation, setNoteStation] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
@@ -31,27 +32,29 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
     { value: "autre", label: t("types.autre"), icon: "❓" },
   ];
 
-  // Sort stations by branch and order
-  const sortedStations = [...stations].sort((a, b) => {
-    const branchOrder: Record<string, number> = {
-      sud: 1,
-      tronc: 2,
-      ouest: 3,
-      "deux-montagnes": 4,
-    };
-    if (a.branch !== b.branch) {
-      return (branchOrder[a.branch] ?? 99) - (branchOrder[b.branch] ?? 99);
-    }
-    return a.order - b.order;
-  });
+  const availableLines = activeLines();
+  const allActiveStations = activeStations();
+
+  const stationsForLine = selectedLine
+    ? allActiveStations
+        .filter((s) => s.lines.includes(selectedLine))
+        .sort((a, b) => a.order - b.order)
+    : [];
+
+  const stationsForNote = [...allActiveStations].sort((a, b) => a.order - b.order);
 
   const handleTypeSelect = (type: ReportType) => {
     setSelectedType(type);
     if (type === "autre") {
       setStep("inputNote");
     } else {
-      setStep("selectStation");
+      setStep("selectLine");
     }
+  };
+
+  const handleLineSelect = (line: Line) => {
+    setSelectedLine(line);
+    setStep("selectStation");
   };
 
   const submitReport = async (type: ReportType, stationId: string | null, note?: string) => {
@@ -73,6 +76,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
         setMessage({ type: "success", text: t("thanks") });
         setStep("closed");
         setSelectedType(null);
+        setSelectedLine(null);
         setNoteText("");
         setNoteStation("");
         onReportSubmitted?.();
@@ -98,12 +102,20 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
   const handleCancel = () => {
     setStep("closed");
     setSelectedType(null);
+    setSelectedLine(null);
     setNoteText("");
     setNoteStation("");
   };
 
   const handleBack = () => {
-    setStep("selectType");
+    if (step === "selectStation") {
+      setStep("selectLine");
+      setSelectedLine(null);
+    } else if (step === "selectLine" || step === "inputNote") {
+      setStep("selectType");
+    } else {
+      setStep("selectType");
+    }
   };
 
   return (
@@ -194,16 +206,65 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
         </div>
       )}
 
+      {step === "selectLine" && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
+            <h4 className="font-semibold text-gray-900">{t("selectDirection")}</h4>
+            <p className="text-sm text-gray-500 mt-1">
+              {selectedType ? t(`types.${selectedType}`) : ""}
+            </p>
+          </div>
+          <div className="p-4 space-y-2">
+            {availableLines.map((line) => (
+              <button
+                key={line.id}
+                onClick={() => handleLineSelect(line.id)}
+                disabled={isLoading}
+                className="
+                  w-full
+                  flex items-center justify-between gap-3
+                  bg-gray-50
+                  hover:bg-emerald-50 hover:text-emerald-800
+                  disabled:opacity-50
+                  disabled:cursor-not-allowed
+                  text-gray-800
+                  py-3
+                  px-4
+                  rounded-lg
+                  transition-colors
+                  text-left
+                  font-medium
+                "
+              >
+                <span className="flex items-center gap-3">
+                  <span className="w-2 h-2 bg-emerald-500 rounded-full"></span>
+                  {line.name[locale]}
+                </span>
+                <span className="text-gray-300 text-lg leading-none">›</span>
+              </button>
+            ))}
+          </div>
+          <div className="px-4 pb-4 border-t border-gray-100 pt-3">
+            <button
+              onClick={handleBack}
+              className="w-full text-gray-500 hover:text-gray-700 text-sm py-2 transition-colors"
+            >
+              ← {t("back")}
+            </button>
+          </div>
+        </div>
+      )}
+
       {step === "selectStation" && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
           <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
             <h4 className="font-semibold text-gray-900">{t("selectStation")}</h4>
             <p className="text-sm text-gray-500 mt-1">
               {selectedType ? t(`types.${selectedType}`) : ""}
+              {selectedLine ? ` · ${t(`directions.${selectedLine}`)}` : ""}
             </p>
           </div>
           <div className="p-4 max-h-64 overflow-y-auto space-y-1">
-            {/* Option to skip station selection */}
             <button
               onClick={() => handleStationSelect(null)}
               disabled={isLoading}
@@ -234,7 +295,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
             </button>
 
             <div className="border-t border-gray-100 pt-2">
-              {sortedStations.map((station) => (
+              {stationsForLine.map((station) => (
                 <button
                   key={station.id}
                   onClick={() => handleStationSelect(station.id)}
@@ -283,7 +344,6 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
             <p className="text-sm text-gray-500 mt-1">{t("inputNote")}</p>
           </div>
           <div className="p-4 space-y-3">
-            {/* Optional station picker */}
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">
                 {t("selectStation")}
@@ -305,7 +365,7 @@ export default function ReportButton({ onReportSubmitted }: ReportButtonProps) {
                 "
               >
                 <option value="">{t("noStation")}</option>
-                {sortedStations.map((station) => (
+                {stationsForNote.map((station) => (
                   <option key={station.id} value={station.id}>
                     {station.name[locale]}
                   </option>
