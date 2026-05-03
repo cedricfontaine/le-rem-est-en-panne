@@ -130,7 +130,7 @@ export async function GET(request: Request) {
 
     const [entriesLastHour] = await logging.getEntries({
       filter: filterLastHour,
-      pageSize: 5000, // Reduced to limit costs and improve performance
+      pageSize: 1000,
       orderBy: "timestamp desc",
     });
 
@@ -176,7 +176,7 @@ export async function GET(request: Request) {
 
     const [entriesLast24h] = await logging.getEntries({
       filter: filterLast24h,
-      pageSize: 5000, // Reduced to limit costs and improve performance
+      pageSize: 1000,
       orderBy: "timestamp desc",
     });
 
@@ -218,11 +218,21 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
-    console.error("Admin stats API error:", error);
+    const e = error as { name?: string; message?: string; code?: number | string; status?: string; details?: unknown; reason?: string; stack?: string };
+    console.error("Admin stats API error:", {
+      name: e?.name,
+      message: e?.message,
+      code: e?.code,
+      status: e?.status,
+      details: e?.details,
+      reason: e?.reason,
+      stack: e?.stack,
+    });
     return NextResponse.json(
-      { 
+      {
         error: "Failed to fetch stats",
-        details: error instanceof Error ? error.message : "Unknown error"
+        details: e?.message || "Unknown error",
+        code: e?.code,
       },
       { status: 500 }
     );
