@@ -17,6 +17,7 @@ export function getLoggingClient(): Logging {
       loggingClient = new Logging({
         projectId: parsedServiceAccount.project_id,
         credentials: parsedServiceAccount,
+        fallback: true,
       });
     } catch (error) {
       throw new Error(
