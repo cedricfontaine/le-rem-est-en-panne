@@ -42,7 +42,7 @@
     "error": "Error submitting report",
     "alreadyReported": "You have already reported a problem recently",
     "selectType": "Problem type",
-    "selectDirection": "Which line?",
+    "selectDirection": "Which direction?",
     "directions": {
       "a1": "A1 — South Shore",
       "a3": "A3 — West Island",

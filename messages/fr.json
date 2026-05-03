@@ -42,7 +42,7 @@
     "error": "Erreur lors du signalement",
     "alreadyReported": "Vous avez déjà signalé un problème récemment",
     "selectType": "Type de problème",
-    "selectDirection": "Quelle ligne?",
+    "selectDirection": "Quelle direction?",
     "directions": {
       "a1": "A1 — Rive-Sud",
       "a3": "A3 — Ouest-de-l'Île",
