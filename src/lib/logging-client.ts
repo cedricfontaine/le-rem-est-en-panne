@@ -14,11 +14,12 @@ export function getLoggingClient(): Logging {
 
     try {
       const parsedServiceAccount = JSON.parse(serviceAccount);
-      loggingClient = new Logging({
+      const options: Record<string, unknown> = {
         projectId: parsedServiceAccount.project_id,
         credentials: parsedServiceAccount,
         fallback: true,
-      });
+      };
+      loggingClient = new Logging(options);
     } catch (error) {
       throw new Error(
         `Failed to initialize Logging client: ${error instanceof Error ? error.message : "Unknown error"}`
