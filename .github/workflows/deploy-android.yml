@@ -107,7 +107,7 @@ jobs:
 
       - name: Upload to Google Play (Internal testing)
         if: ${{ env.HAS_SA_JSON == 'true' && env.HAS_KEYSTORE == 'true' }}
-        uses: r0adkll/upload-google-play@v1.1.3
+        uses: r0adkll/upload-google-play@v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           packageName: ca.leremestenpanne.remstatus
