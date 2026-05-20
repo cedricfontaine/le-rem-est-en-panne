@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { createHash } from "crypto";
 import { checkAdminAuth } from "@/lib/admin-auth";
-import { createHash } from "crypto";
 
 export const dynamic = "force-dynamic";
 
