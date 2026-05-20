@@ -77,7 +77,7 @@ export async function GET(request: Request) {
     if (authError) return authError;
 
     // Rate limiting: use token hash as identifier
-    const tokenHash = hashIP(token);
+    const tokenHash = hashIP(token!);
     if (isAdminRateLimited(tokenHash)) {
       return NextResponse.json(
         { error: "Too many requests" },

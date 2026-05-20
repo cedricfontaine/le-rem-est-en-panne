@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     const authError = checkAdminAuth(token);
     if (authError) return authError;
 
-    const tokenHash = hashIP(token);
+    const tokenHash = hashIP(token!);
     if (isAdminRateLimited(tokenHash)) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }

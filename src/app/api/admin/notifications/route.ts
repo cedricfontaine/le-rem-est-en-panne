@@ -32,7 +32,7 @@ export async function GET(request: Request) {
     const authError = checkAdminAuth(token);
     if (authError) return authError;
 
-    const tokenHash = createHash("sha256").update(token).digest("hex").substring(0, 16);
+    const tokenHash = createHash("sha256").update(token!).digest("hex").substring(0, 16);
     if (isAdminRateLimited(tokenHash)) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
