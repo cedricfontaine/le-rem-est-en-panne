@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { createHash } from "crypto";
+import { checkAdminAuth } from "@/lib/admin-auth";
+import { createHash } from "crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +30,8 @@ export async function GET(request: Request) {
       ? authHeader.substring(7)
       : new URL(request.url).searchParams.get("token");
 
-    const adminToken = process.env.ADMIN_TOKEN || "rem-admin-2026";
-
-    if (!token || token !== adminToken) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authError = checkAdminAuth(token);
+    if (authError) return authError;
 
     const tokenHash = createHash("sha256").update(token).digest("hex").substring(0, 16);
     if (isAdminRateLimited(tokenHash)) {
