@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getLoggingClient } from "@/lib/logging-client";
 import { createHash } from "crypto";
+import { checkAdminAuth } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -72,17 +73,11 @@ export async function GET(request: Request) {
       ? authHeader.substring(7)
       : new URL(request.url).searchParams.get("token"); // Fallback to query param for compatibility
     
-    const adminToken = process.env.ADMIN_TOKEN || "rem-admin-2026";
-    
-    if (!token || token !== adminToken) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    const authError = checkAdminAuth(token);
+    if (authError) return authError;
 
     // Rate limiting: use token hash as identifier
-    const tokenHash = hashIP(token);
+    const tokenHash = hashIP(token!);
     if (isAdminRateLimited(tokenHash)) {
       return NextResponse.json(
         { error: "Too many requests" },
