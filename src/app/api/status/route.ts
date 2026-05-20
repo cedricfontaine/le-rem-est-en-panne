@@ -280,10 +280,10 @@ export async function GET(request: NextRequest) {
       if (panneIncident) {
         lastSignificantChange = panneIncident.timestamp;
       }
-    } else if (activeIncidents.some((i) => i.type === "perturbation")) {
+    } else if (activeIncidents.some((i) => i.type === "perturbation" || i.type === "deviation")) {
       globalStatus = "perturbation";
-      // Use the most recent perturbation incident timestamp
-      const perturbationIncident = activeIncidents.find((i) => i.type === "perturbation");
+      // Use the most recent perturbation/deviation incident timestamp
+      const perturbationIncident = activeIncidents.find((i) => i.type === "perturbation" || i.type === "deviation");
       if (perturbationIncident) {
         lastSignificantChange = perturbationIncident.timestamp;
       }

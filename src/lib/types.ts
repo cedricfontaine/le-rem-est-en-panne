@@ -4,7 +4,7 @@ export type Line = "a1" | "a3" | "a4";
 
 export type GlobalStatus = "ok" | "perturbation" | "panne" | "maintenance" | "manyReports";
 
-export type IncidentType = "panne" | "perturbation" | "reprise";
+export type IncidentType = "panne" | "perturbation" | "reprise" | "deviation";
 
 export type ReportType = "panne" | "retard" | "autre" | "portes";
 
