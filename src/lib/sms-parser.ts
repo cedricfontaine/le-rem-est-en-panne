@@ -68,6 +68,12 @@ const NOT_REPRISE_PHRASES = [
   "indeterminée",
 ];
 
+// "Aucun arret à [station]" = trains bypass a station, service still running
+const DEVIATION_PATTERNS = [
+  /aucun\s+arr[eê]t/i,
+  /pas\s+d[e']?\s+arr[eê]t/i,
+];
+
 // Pattern to detect "ensemble du reseau" (whole network)
 const WHOLE_NETWORK_KEYWORDS = [
   "ensemble du reseau",
@@ -88,11 +94,12 @@ export function parseSMS(message: string): ParsedSMS {
   const lowerMessage = message.toLowerCase();
 
   // Check if this is clearly a REM alert (starts with REM: or contains incident keywords)
-  const isREMAlert = 
+  const isREMAlert =
     message.trim().toUpperCase().startsWith("REM:") ||
     PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
     PERTURBATION_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
-    REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw));
+    REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
+    DEVIATION_PATTERNS.some((p) => p.test(message));
 
   // Check if message contains ignore keywords
   const hasIgnoreKeywords = IGNORE_KEYWORDS.some((kw) => lowerMessage.includes(kw));
@@ -125,6 +132,8 @@ export function parseSMS(message: string): ParsedSMS {
     REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw))
   ) {
     type = "reprise";
+  } else if (DEVIATION_PATTERNS.some((p) => p.test(message))) {
+    type = "deviation";
   } else if (PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
     // "ARRET pour vous desabonner" = unsubscribe, not an outage — don't treat "arret" as panne
     const arretInUnsubscribe =

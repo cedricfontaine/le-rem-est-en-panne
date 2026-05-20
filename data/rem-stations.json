@@ -118,29 +118,25 @@
       "id": "des-sources",
       "name": { "fr": "Des Sources", "en": "Des Sources" },
       "lines": ["a3"],
-      "order": 20,
-      "opensAt": "2026-05-18T05:00:00-04:00"
+      "order": 20
     },
     {
       "id": "fairview-pointe-claire",
       "name": { "fr": "Fairview–Pointe-Claire", "en": "Fairview–Pointe-Claire" },
       "lines": ["a3"],
-      "order": 21,
-      "opensAt": "2026-05-18T05:00:00-04:00"
+      "order": 21
     },
     {
       "id": "kirkland",
       "name": { "fr": "Kirkland", "en": "Kirkland" },
       "lines": ["a3"],
-      "order": 22,
-      "opensAt": "2026-05-18T05:00:00-04:00"
+      "order": 22
     },
     {
       "id": "anse-a-l-orme",
       "name": { "fr": "Anse-à-l'Orme", "en": "Anse-à-l'Orme" },
       "lines": ["a3"],
-      "order": 23,
-      "opensAt": "2026-05-18T05:00:00-04:00"
+      "order": 23
     }
   ],
   "sections": [
@@ -256,29 +252,25 @@
       "id": "bois-franc_des-sources",
       "fromStation": "bois-franc",
       "toStation": "des-sources",
-      "lines": ["a3"],
-      "opensAt": "2026-05-18T05:00:00-04:00"
+      "lines": ["a3"]
     },
     {
       "id": "des-sources_fairview-pointe-claire",
       "fromStation": "des-sources",
       "toStation": "fairview-pointe-claire",
-      "lines": ["a3"],
-      "opensAt": "2026-05-18T05:00:00-04:00"
+      "lines": ["a3"]
     },
     {
       "id": "fairview-pointe-claire_kirkland",
       "fromStation": "fairview-pointe-claire",
       "toStation": "kirkland",
-      "lines": ["a3"],
-      "opensAt": "2026-05-18T05:00:00-04:00"
+      "lines": ["a3"]
     },
     {
       "id": "kirkland_anse-a-l-orme",
       "fromStation": "kirkland",
       "toStation": "anse-a-l-orme",
-      "lines": ["a3"],
-      "opensAt": "2026-05-18T05:00:00-04:00"
+      "lines": ["a3"]
     }
   ],
   "lines": [
@@ -290,8 +282,7 @@
     {
       "id": "a3",
       "name": { "fr": "A3 — Direction Anse-à-l'Orme", "en": "A3 — Direction Anse-à-l'Orme" },
-      "color": "#00A651",
-      "opensAt": "2026-05-18T05:00:00-04:00"
+      "color": "#00A651"
     },
     {
       "id": "a4",

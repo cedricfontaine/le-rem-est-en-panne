@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import type { Incident, Locale } from "@/lib/types";
-import { getSectionLabel, getLinesForSections } from "@/lib/stations";
+import { getSectionLabel, getStationName, getLinesForSections } from "@/lib/stations";
 import { stripUnsubscribeSuffix } from "@/lib/format";
 
 interface IncidentListProps {
@@ -19,6 +19,14 @@ function getTypeConfig(type: string, isActive: boolean) {
         border: "border-red-200",
         badge: "bg-red-100 text-red-800",
         dot: "bg-red-500",
+      };
+    }
+    if (type === "deviation") {
+      return {
+        bg: "bg-blue-50",
+        border: "border-blue-200",
+        badge: "bg-blue-100 text-blue-800",
+        dot: "bg-blue-500",
       };
     }
     return {
@@ -110,7 +118,18 @@ export function IncidentRow({
       <p className={`text-gray-800 text-sm mb-3 ${expanded ? "" : "line-clamp-2"}`}>
         {description}
       </p>
-      {incident.affectedSections.length > 0 && (
+      {incident.type === "deviation" && incident.affectedStations.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5 mb-3">
+          {incident.affectedStations.map((stationId) => (
+            <span
+              key={stationId}
+              className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded"
+            >
+              {getStationName(stationId, locale)}
+            </span>
+          ))}
+        </div>
+      ) : incident.affectedSections.length > 0 ? (
         <div className="flex flex-wrap gap-1.5 mb-3">
           {visibleSections.map((sectionId) => (
             <span
@@ -126,7 +145,7 @@ export function IncidentRow({
             </span>
           )}
         </div>
-      )}
+      ) : null}
       {!incident.isActive && incident.resolvedAt && (
         <div className="flex items-center gap-2 text-xs text-gray-500">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
