@@ -38,9 +38,7 @@ export async function GET(request: Request) {
   try {
     // Get token from Authorization header (more secure than query param)
     const authHeader = request.headers.get("authorization");
-    const token = authHeader?.startsWith("Bearer ")
-      ? authHeader.substring(7)
-      : new URL(request.url).searchParams.get("token"); // Fallback to query param for compatibility
+    const token = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
     
     const authError = checkAdminAuth(token);
     if (authError) return authError;

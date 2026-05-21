@@ -28,9 +28,7 @@ function hashIP(ip: string): string {
 export async function GET(request: Request) {
   try {
     const authHeader = request.headers.get("authorization");
-    const token = authHeader?.startsWith("Bearer ")
-      ? authHeader.substring(7)
-      : new URL(request.url).searchParams.get("token");
+    const token = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
 
     const authError = checkAdminAuth(token);
     if (authError) return authError;
