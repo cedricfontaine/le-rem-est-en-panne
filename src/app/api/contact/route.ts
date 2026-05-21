@@ -1,23 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
 
-const rateLimitMap = new Map<string, number[]>();
-const RATE_LIMIT_WINDOW = 60 * 60 * 1000; // 1 hour
-const MAX_REQUESTS_PER_WINDOW = 3;
-
-function isRateLimited(ipHash: string): boolean {
-  const now = Date.now();
-  const requests = rateLimitMap.get(ipHash) || [];
-  const recentRequests = requests.filter(
-    (time) => now - time < RATE_LIMIT_WINDOW
-  );
-  if (recentRequests.length >= MAX_REQUESTS_PER_WINDOW) return true;
-  recentRequests.push(now);
-  rateLimitMap.set(ipHash, recentRequests);
-  return false;
-}
+const isRateLimited = createRateLimiter(60 * 60 * 1000, 3);
 
 function hashIP(ip: string): string {
   return createHash("sha256").update(ip).digest("hex").substring(0, 16);
