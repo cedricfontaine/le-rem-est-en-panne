@@ -57,6 +57,12 @@ export async function updateGlobalStatus(db: Firestore): Promise<GlobalStatus> {
     });
   }
 
+  // Override: many community reports → manyReports
+  const USER_REPORTS_MANY_THRESHOLD = 15;
+  if (globalStatus === "ok" && activeReports.size >= USER_REPORTS_MANY_THRESHOLD) {
+    globalStatus = "manyReports";
+  }
+
   // Update status document
   const statusRef = db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID);
   await statusRef.set(
