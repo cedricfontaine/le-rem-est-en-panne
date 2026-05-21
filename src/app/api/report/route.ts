@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { maybeSendNotifications } from "@/lib/push-notifications";
 import { FieldValue } from "firebase-admin/firestore";
@@ -9,30 +10,7 @@ import type { ReportRequest, ReportResponse, ReportType } from "@/lib/types";
 // Number of user reports in the last hour that triggers a "manyReports" push notification
 const USER_REPORTS_MANY_THRESHOLD = 15;
 
-// Simple in-memory rate limiting (per instance)
-const rateLimitMap = new Map<string, number[]>();
-const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
-const MAX_REQUESTS_PER_WINDOW = 10;
-
-function isRateLimited(ipHash: string): boolean {
-  const now = Date.now();
-  const requests = rateLimitMap.get(ipHash) || [];
-
-  // Filter out old requests
-  const recentRequests = requests.filter(
-    (time) => now - time < RATE_LIMIT_WINDOW
-  );
-
-  if (recentRequests.length >= MAX_REQUESTS_PER_WINDOW) {
-    return true;
-  }
-
-  // Add current request
-  recentRequests.push(now);
-  rateLimitMap.set(ipHash, recentRequests);
-
-  return false;
-}
+const isRateLimited = createRateLimiter(60 * 1000, 10);
 
 function hashIP(ip: string): string {
   return createHash("sha256").update(ip).digest("hex").substring(0, 16);

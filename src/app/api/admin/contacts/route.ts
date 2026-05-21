@@ -2,24 +2,11 @@ import { NextResponse } from "next/server";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { createHash } from "crypto";
 import { checkAdminAuth } from "@/lib/admin-auth";
+import { createRateLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
-const adminRateLimitMap = new Map<string, number[]>();
-const ADMIN_RATE_LIMIT_WINDOW = 60 * 1000;
-const MAX_ADMIN_REQUESTS_PER_WINDOW = 20;
-
-function isAdminRateLimited(identifier: string): boolean {
-  const now = Date.now();
-  const requests = adminRateLimitMap.get(identifier) || [];
-  const recentRequests = requests.filter(
-    (time) => now - time < ADMIN_RATE_LIMIT_WINDOW
-  );
-  if (recentRequests.length >= MAX_ADMIN_REQUESTS_PER_WINDOW) return true;
-  recentRequests.push(now);
-  adminRateLimitMap.set(identifier, recentRequests);
-  return false;
-}
+const isAdminRateLimited = createRateLimiter(60 * 1000, 20);
 
 function hashIP(ip: string): string {
   return createHash("sha256").update(ip).digest("hex").substring(0, 16);

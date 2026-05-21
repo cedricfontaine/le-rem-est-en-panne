@@ -1,30 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 
 // ── Rate limiting ─────────────────────────────────────────────────────────────
-// Per-instance in-memory limiter (sufficient for a single-container deploy)
-const rateLimitMap = new Map<string, number[]>();
-const RATE_LIMIT_WINDOW = 10 * 60 * 1000; // 10 minutes
-const MAX_REQUESTS_PER_WINDOW = 10; // plenty for legitimate token refreshes
+const isRateLimited = createRateLimiter(10 * 60 * 1000, 10);
 
 function getClientIP(req: NextRequest): string {
   const fwd = req.headers.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim();
   return req.headers.get("x-real-ip") ?? "unknown";
-}
-
-function isRateLimited(ip: string): boolean {
-  const key = createHash("sha256").update(ip).digest("hex").substring(0, 16);
-  const now = Date.now();
-  const hits = (rateLimitMap.get(key) ?? []).filter(
-    (t) => now - t < RATE_LIMIT_WINDOW
-  );
-  if (hits.length >= MAX_REQUESTS_PER_WINDOW) return true;
-  hits.push(now);
-  rateLimitMap.set(key, hits);
-  return false;
 }
 
 // ── Validation ────────────────────────────────────────────────────────────────
@@ -58,7 +44,7 @@ function tokenDocId(token: string): string {
 
 /** POST /api/push/register — register or refresh an FCM token */
 export async function POST(request: NextRequest) {
-  if (isRateLimited(getClientIP(request))) {
+  if (isRateLimited(createHash("sha256").update(getClientIP(request)).digest("hex").substring(0, 16))) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
 
@@ -144,7 +130,7 @@ export async function POST(request: NextRequest) {
 
 /** DELETE /api/push/register — remove an FCM token on uninstall / opt-out */
 export async function DELETE(request: NextRequest) {
-  if (isRateLimited(getClientIP(request))) {
+  if (isRateLimited(createHash("sha256").update(getClientIP(request)).digest("hex").substring(0, 16))) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
 
