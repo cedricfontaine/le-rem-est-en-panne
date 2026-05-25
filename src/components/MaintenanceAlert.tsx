@@ -23,6 +23,7 @@ export default function MaintenanceAlert({ maintenances }: MaintenanceAlertProps
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "America/Toronto",
     }).format(date);
   };
 

@@ -52,12 +52,16 @@ export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) 
 
   const formatTime = (date: Date) => {
     const now = new Date();
-    const isToday = date.toDateString() === now.toDateString();
-    
+    const TZ = "America/Toronto";
+    const toDay = (d: Date) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+    const isToday = toDay(date) === toDay(now);
+
     if (isToday) {
       return new Intl.DateTimeFormat("fr-CA", {
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: TZ,
       }).format(date);
     } else {
       return new Intl.DateTimeFormat("fr-CA", {
@@ -65,6 +69,7 @@ export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) 
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: TZ,
       }).format(date);
     }
   };

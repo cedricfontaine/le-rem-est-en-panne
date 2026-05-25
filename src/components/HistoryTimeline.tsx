@@ -42,12 +42,15 @@ export default function HistoryTimeline({
   const t = useTranslations("history");
   const locale = (useLocale() as Locale) || localeProp || "fr";
 
+  const TZ = "America/Toronto";
+
   const formatDate = (date: Date) => {
     return new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", {
       month: "short",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: TZ,
     }).format(date);
   };
 
@@ -56,20 +59,25 @@ export default function HistoryTimeline({
     return new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", {
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: TZ,
     }).format(date);
   };
+
+  const toMontrealDay = (d: Date) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
   /** Format range for community reports: first–last if available, else full hour "25 févr., 12 h 00 – 13 h 00" */
   const formatReportRange = (item: { date: Date; firstAt?: string; lastAt?: string }) => {
     if (item.firstAt && item.lastAt) {
       const first = new Date(item.firstAt);
       const last = new Date(item.lastAt);
-      const sameDay = first.toDateString() === last.toDateString();
+      const sameDay = toMontrealDay(first) === toMontrealDay(last);
       const fmt = new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", {
         month: "short",
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: TZ,
       });
       if (sameDay) {
         return `${fmt.format(first)} – ${formatTimeOnly(last)}`;
@@ -82,6 +90,7 @@ export default function HistoryTimeline({
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: TZ,
     });
     return `${fmt.format(item.date)} – ${fmt.format(endOfHour)}`;
   };
