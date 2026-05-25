@@ -29,9 +29,9 @@ export async function POST(request: NextRequest) {
     // Validate Twilio signature
     const twilioSignature = request.headers.get("x-twilio-signature");
     const authToken = process.env.TWILIO_AUTH_TOKEN;
-    const webhookUrl =
-      process.env.NEXT_PUBLIC_BASE_URL + "/api/webhook" ||
-      request.url;
+    const webhookUrl = process.env.NEXT_PUBLIC_BASE_URL
+      ? `${process.env.NEXT_PUBLIC_BASE_URL}/api/webhook`
+      : request.url;
 
     if (!authToken) {
       console.error("TWILIO_AUTH_TOKEN not configured");
