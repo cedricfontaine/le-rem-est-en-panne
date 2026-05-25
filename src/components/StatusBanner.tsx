@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import type { GlobalStatus } from "@/lib/types";
 
 interface StatusBannerProps {
@@ -48,25 +48,19 @@ const STATUS_CONFIG = {
 
 export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) {
   const t = useTranslations("status");
+  const locale = useLocale();
+  const intlLocale = locale === "fr" ? "fr-CA" : "en-CA";
   const config = STATUS_CONFIG[status];
 
   const formatTime = (date: Date) => {
     const now = new Date();
     const isToday = date.toDateString() === now.toDateString();
-    
-    if (isToday) {
-      return new Intl.DateTimeFormat("fr-CA", {
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(date);
-    } else {
-      return new Intl.DateTimeFormat("fr-CA", {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(date);
-    }
+
+    return new Intl.DateTimeFormat(intlLocale, {
+      ...(isToday ? {} : { month: "short", day: "numeric" }),
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
   };
 
   // Choose the right label based on status
