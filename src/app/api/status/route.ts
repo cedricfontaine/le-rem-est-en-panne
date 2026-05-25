@@ -73,11 +73,36 @@ export async function GET(request: NextRequest) {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-    // Get current status
-    const statusDoc = await db
-      .collection(COLLECTIONS.STATUS)
-      .doc(STATUS_DOC_ID)
-      .get();
+    // Fire all independent Firestore reads in parallel
+    const [
+      statusDoc,
+      activeIncidentsSnap,
+      maintenancesSnap,
+      reportsSnap,
+      reportsLast7DaysSnap,
+      historySnap,
+    ] = await Promise.all([
+      db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get(),
+      db
+        .collection(COLLECTIONS.INCIDENTS)
+        .where("isActive", "==", true)
+        .orderBy("timestamp", "desc")
+        .get(),
+      db
+        .collection(COLLECTIONS.MAINTENANCES)
+        .where("endDate", ">=", now)
+        .orderBy("endDate", "asc")
+        .orderBy("startDate", "asc")
+        .get(),
+      db.collection(COLLECTIONS.USER_REPORTS).where("timestamp", ">=", oneHourAgo).get(),
+      db.collection(COLLECTIONS.USER_REPORTS).where("timestamp", ">=", sevenDaysAgo).get(),
+      db
+        .collection(COLLECTIONS.INCIDENTS)
+        .where("timestamp", ">=", sevenDaysAgo)
+        .orderBy("timestamp", "desc")
+        .limit(80)
+        .get(),
+    ]);
 
     let status: CurrentStatus;
 
@@ -106,13 +131,6 @@ export async function GET(request: NextRequest) {
         lastUpdate: new Date(),
       };
     }
-
-    // Get active incidents
-    const activeIncidentsSnap = await db
-      .collection(COLLECTIONS.INCIDENTS)
-      .where("isActive", "==", true)
-      .orderBy("timestamp", "desc")
-      .get();
 
     // Lazily close out any incident left active past the last REM end-of-day
     // (01:00 ET). If the problem persists, REM sends a fresh SMS at service
@@ -147,14 +165,6 @@ export async function GET(request: NextRequest) {
       await updateGlobalStatus(db);
     }
 
-    // Get active maintenances (current or upcoming)
-    const maintenancesSnap = await db
-      .collection(COLLECTIONS.MAINTENANCES)
-      .where("endDate", ">=", now)
-      .orderBy("endDate", "asc")
-      .orderBy("startDate", "asc")
-      .get();
-
     const activeMaintenances: Maintenance[] = maintenancesSnap.docs.map(
       (doc) => {
         const data = doc.data();
@@ -173,19 +183,12 @@ export async function GET(request: NextRequest) {
       }
     );
 
-    // Get user reports count (last hour) with breakdown by type
-    // Apply time decay: more recent reports have more weight
-    const reportsSnap = await db
-      .collection(COLLECTIONS.USER_REPORTS)
-      .where("timestamp", ">=", oneHourAgo)
-      .get();
-
     const userReportsByType = { panne: 0, retard: 0, autre: 0, portes: 0 }; // Raw count by type (for display)
     const rawReportsCount = reportsSnap.size; // Count without weight for display threshold
-    
+
     // Group reports by station and type for overview
     const reportsByStationAndType: Record<string, Record<string, number>> = {};
-    
+
     let socialReportsCount = 0;
 
     reportsSnap.docs.forEach((doc) => {
@@ -212,11 +215,6 @@ export async function GET(request: NextRequest) {
     });
 
     // User reports in last 7 days: group by hour, keep hours with >3 reports (chronological by panne date)
-    const reportsLast7DaysSnap = await db
-      .collection(COLLECTIONS.USER_REPORTS)
-      .where("timestamp", ">=", sevenDaysAgo)
-      .get();
-
     const countByHour = new Map<string, number>();
     const minByHour = new Map<string, Date>();
     const maxByHour = new Map<string, Date>();
@@ -241,14 +239,6 @@ export async function GET(request: NextRequest) {
         lastAt: maxByHour.get(hour)?.toISOString(),
       }))
       .sort((a, b) => a.hour.localeCompare(b.hour));
-
-    // Get recent history (last 7 days); filter out "reprise" in memory to avoid composite index
-    const historySnap = await db
-      .collection(COLLECTIONS.INCIDENTS)
-      .where("timestamp", ">=", sevenDaysAgo)
-      .orderBy("timestamp", "desc")
-      .limit(80)
-      .get();
 
     const recentHistory: Incident[] = historySnap.docs
       .map((doc) => {

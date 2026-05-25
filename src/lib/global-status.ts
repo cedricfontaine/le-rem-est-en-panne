@@ -8,26 +8,18 @@ import type { GlobalStatus } from "./types";
  * reused from any caller (webhook, cron, admin routes, tests).
  */
 export async function updateGlobalStatus(db: Firestore): Promise<GlobalStatus> {
-  // Get active incidents
-  const activeIncidents = await db
-    .collection(COLLECTIONS.INCIDENTS)
-    .where("isActive", "==", true)
-    .get();
-
-  // Get active maintenances
   const now = new Date();
-  const activeMaintenances = await db
-    .collection(COLLECTIONS.MAINTENANCES)
-    .where("startDate", "<=", now)
-    .where("endDate", ">=", now)
-    .get();
-
-  // Get active user reports (last hour)
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-  const activeReports = await db
-    .collection(COLLECTIONS.USER_REPORTS)
-    .where("timestamp", ">=", oneHourAgo)
-    .get();
+
+  const [activeIncidents, activeMaintenances, activeReports] = await Promise.all([
+    db.collection(COLLECTIONS.INCIDENTS).where("isActive", "==", true).get(),
+    db
+      .collection(COLLECTIONS.MAINTENANCES)
+      .where("startDate", "<=", now)
+      .where("endDate", ">=", now)
+      .get(),
+    db.collection(COLLECTIONS.USER_REPORTS).where("timestamp", ">=", oneHourAgo).get(),
+  ]);
 
   // Determine global status
   let globalStatus: GlobalStatus = "ok";
