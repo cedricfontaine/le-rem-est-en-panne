@@ -156,6 +156,7 @@ export async function GET(request: NextRequest) {
           resolvedAt: data.resolvedAt?.toDate() || null,
           isActive: data.isActive,
           source: data.source,
+          resumptionTime: data.resumptionTime ?? null,
         };
       });
 
@@ -254,6 +255,7 @@ export async function GET(request: NextRequest) {
           resolvedAt: data.resolvedAt?.toDate() || null,
           isActive: data.isActive,
           source: data.source,
+          resumptionTime: data.resumptionTime ?? null,
         };
       })
       .filter((i) => i.type !== "reprise")

@@ -18,7 +18,8 @@
     "manyReports": "Many reports in the last hour",
     "lastUpdate": "Last update",
     "since": "Since",
-    "started": "Started"
+    "started": "Started",
+    "resumptionTime": "Expected resumption"
   },
   "sections": {
     "title": "Affected sections",

@@ -142,6 +142,7 @@ export default function HomePage() {
             <StatusBanner
               status={status}
               lastUpdate={data?.status.lastUpdate || new Date()}
+              resumptionTime={data?.activeIncidents[0]?.resumptionTime}
             />
             {/* User Reports - shown right under status if >= 5 reports */}
             {data && (

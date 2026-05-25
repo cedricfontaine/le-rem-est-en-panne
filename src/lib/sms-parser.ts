@@ -7,6 +7,7 @@ interface ParsedSMS {
   description: string;
   affectedStations: string[];
   affectedSections: string[];
+  resumptionTime: string | null;
 }
 
 // Messages to ignore (subscription, unsubscription, etc.)
@@ -114,6 +115,7 @@ export function parseSMS(message: string): ParsedSMS {
       description: message.trim(),
       affectedStations: [],
       affectedSections: [],
+      resumptionTime: null,
     };
   }
 
@@ -270,11 +272,16 @@ export function parseSMS(message: string): ParsedSMS {
     }
   }
 
+  // Extract expected resumption time, e.g. "Reprise prevue: 09h15"
+  const resumptionMatch = message.match(/reprise\s+pr[eé]vue[^:]*:?\s*(\d{1,2}h\d{2})/i);
+  const resumptionTime = resumptionMatch ? resumptionMatch[1] : null;
+
   return {
     type,
     description: stripUnsubscribeSuffix(message.trim()),
     affectedStations,
     affectedSections,
+    resumptionTime,
   };
 }
 

@@ -54,6 +54,8 @@ export interface Incident {
   previousIncidentId?: string | null;
   /** Forward-link set when a later alert supersedes this one. */
   supersededByIncidentId?: string | null;
+  /** Expected resumption time extracted from the SMS (e.g. "09h15"), if present. */
+  resumptionTime?: string | null;
 }
 
 export interface Maintenance {

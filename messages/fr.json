@@ -18,7 +18,8 @@
     "manyReports": "Nombreux signalements dans la dernière heure",
     "lastUpdate": "Dernière mise à jour",
     "since": "Depuis",
-    "started": "Début"
+    "started": "Début",
+    "resumptionTime": "Reprise prévue"
   },
   "sections": {
     "title": "Sections affectées",
