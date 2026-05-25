@@ -307,6 +307,7 @@ export async function POST(request: NextRequest) {
           chainId,
           previousIncidentId,
           supersededByIncidentId: null,
+          resumptionTime: parsed.resumptionTime ?? null,
         });
 
         await batch.commit();
