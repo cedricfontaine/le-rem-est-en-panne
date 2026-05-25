@@ -1,11 +1,12 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import type { GlobalStatus } from "@/lib/types";
 
 interface StatusBannerProps {
   status: GlobalStatus;
   lastUpdate: Date;
+  resumptionTime?: string | null;
 }
 
 const STATUS_CONFIG = {
@@ -46,8 +47,10 @@ const STATUS_CONFIG = {
   },
 };
 
-export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) {
+export default function StatusBanner({ status, lastUpdate, resumptionTime }: StatusBannerProps) {
   const t = useTranslations("status");
+  const locale = useLocale();
+  const intlLocale = locale === "fr" ? "fr-CA" : "en-CA";
   const config = STATUS_CONFIG[status];
 
   const formatTime = (date: Date) => {
@@ -57,21 +60,12 @@ export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) 
       new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
     const isToday = toDay(date) === toDay(now);
 
-    if (isToday) {
-      return new Intl.DateTimeFormat("fr-CA", {
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZone: TZ,
-      }).format(date);
-    } else {
-      return new Intl.DateTimeFormat("fr-CA", {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZone: TZ,
-      }).format(date);
-    }
+    return new Intl.DateTimeFormat(intlLocale, {
+      ...(isToday ? {} : { month: "short", day: "numeric" }),
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: TZ,
+    }).format(date);
   };
 
   // Choose the right label based on status
@@ -129,6 +123,16 @@ export default function StatusBanner({ status, lastUpdate }: StatusBannerProps) 
             <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
             {getTimeLabel()} : {formatTime(lastUpdate)}
           </div>
+
+          {/* Expected Resumption */}
+          {resumptionTime && (status === "panne" || status === "perturbation") && (
+            <div className="mt-3 inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm rounded-full px-4 py-2 text-sm font-medium">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              {t("resumptionTime")} : {resumptionTime}
+            </div>
+          )}
         </div>
       </div>
     </div>
