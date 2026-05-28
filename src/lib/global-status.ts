@@ -30,7 +30,10 @@ export async function updateGlobalStatus(db: Firestore): Promise<GlobalStatus> {
     const data = doc.data();
     if (data.type === "panne") {
       globalStatus = "panne";
-    } else if (data.type === "perturbation" && globalStatus !== "panne") {
+    } else if (
+      (data.type === "perturbation" || data.type === "deviation") &&
+      globalStatus !== "panne"
+    ) {
       globalStatus = "perturbation";
     }
     if (data.affectedSections) {
