@@ -30,7 +30,7 @@ const PANNE_KEYWORDS = [
   "panne",
   "arrêt",
   "arret",
-  "interruption service",  // "interruption service" or "interruption de service"
+  "interruption service",
   "interruption de service",
   "hors service",
   "interrompu",
