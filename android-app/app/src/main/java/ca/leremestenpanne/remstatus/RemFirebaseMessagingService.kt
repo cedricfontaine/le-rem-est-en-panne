@@ -11,7 +11,6 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import java.security.MessageDigest
 import java.util.Locale
-import kotlin.math.abs
 
 class RemFirebaseMessagingService : FirebaseMessagingService() {
 
@@ -63,7 +62,7 @@ class RemFirebaseMessagingService : FirebaseMessagingService() {
         )
 
         val notification = NotificationCompat.Builder(this, MainActivity.CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_rem_alert)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -73,9 +72,8 @@ class RemFirebaseMessagingService : FirebaseMessagingService() {
             .build()
 
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        // Use a stable but unique ID so multiple rapid notifications don't stack silently
-        val notificationId = abs(System.currentTimeMillis().toInt())
-        manager.notify(notificationId, notification)
+        // Stable ID — updates existing notification instead of stacking duplicates
+        manager.notify(1, notification)
     }
 
     // ──────────────────────────────────────────────────────────────────────────

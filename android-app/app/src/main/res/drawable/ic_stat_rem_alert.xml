@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!--
+        Monochrome notification icon (white on transparent) — required since API 21.
+        Shape: simplified tram/train silhouette representing the REM.
+    -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M12,2C8,2 4,2.5 4,6v9.5C4,17.43 5.57,19 7.5,19L6,20.5V21h12v-0.5L16.5,19C18.43,19 20,17.43 20,15.5V6C20,2.5 16,2 12,2zM7.5,17C6.67,17 6,16.33 6,15.5S6.67,14 7.5,14 9,14.67 9,15.5 8.33,17 7.5,17zM11,11H7V6h4V11zM16.5,17C15.67,17 15,16.33 15,15.5S15.67,14 16.5,14 18,14.67 18,15.5 17.33,17 16.5,17zM17,11h-4V6h4V11z" />
+</vector>
