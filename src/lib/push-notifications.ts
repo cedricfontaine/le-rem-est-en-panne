@@ -2,7 +2,7 @@ import { getDb, getApp, COLLECTIONS } from "@/lib/firebase-admin";
 import { getMessaging } from "firebase-admin/messaging";
 import { FieldValue } from "firebase-admin/firestore";
 import { createHash } from "crypto";
-import type { GlobalStatus, NotificationTimeslot } from "@/lib/types";
+import type { GlobalStatus, IncidentType, NotificationTimeslot } from "@/lib/types";
 import { getSectionsBetweenStations } from "@/lib/stations";
 
 // Sections adjacent to each station — used to filter notifications by preferred station
@@ -120,11 +120,14 @@ function timeslotMatchesNow(
  * - No timeslots → always notify (backward-compat)
  * - Has timeslots → only notify if current Eastern time falls within a matching timeslot
  *   AND the incident affects at least one section on that timeslot's route.
+ * - For deviations: only notify if the incident touches the alighting (destination) station,
+ *   not just any intermediate section on the route.
  */
 function isRelevantForTimeslots(
   timeslots: NotificationTimeslot[],
   affectedSections: string[],
-  now: { dayOfWeek: number; minutes: number }
+  now: { dayOfWeek: number; minutes: number },
+  incidentType?: IncidentType
 ): boolean {
   if (timeslots.length === 0) return true;
 
@@ -136,9 +139,15 @@ function isRelevantForTimeslots(
     // If the incident scope is unknown, notify
     if (affectedSections.length === 0) return true;
 
-    // Check if any section on this timeslot's route is affected
-    const routeSections = getSectionsBetweenStations(slot.boardingStationId, slot.alightingStationId);
-    if (routeSections.some((s) => affectedSet.has(s))) return true;
+    // For deviations, only alert if the destination station itself is affected
+    if (incidentType === "deviation") {
+      const destinationSections = STATION_SECTIONS[slot.alightingStationId] ?? [];
+      if (destinationSections.some((s) => affectedSet.has(s))) return true;
+    } else {
+      // Check if any section on this timeslot's route is affected
+      const routeSections = getSectionsBetweenStations(slot.boardingStationId, slot.alightingStationId);
+      if (routeSections.some((s) => affectedSet.has(s))) return true;
+    }
   }
 
   return false;
@@ -151,7 +160,8 @@ function isRelevantForTimeslots(
 function findNextRelevantSlot(
   timeslots: NotificationTimeslot[],
   affectedSections: string[],
-  now: { dayOfWeek: number; minutes: number }
+  now: { dayOfWeek: number; minutes: number },
+  incidentType?: IncidentType
 ): { notifyAtDay: number; notifyAtMinutes: number } | null {
   const affectedSet = new Set(affectedSections);
   let best: { notifyAtDay: number; notifyAtMinutes: number } | null = null;
@@ -161,8 +171,13 @@ function findNextRelevantSlot(
     if (slot.startMinutes <= now.minutes) continue;
 
     if (affectedSections.length > 0) {
-      const routeSections = getSectionsBetweenStations(slot.boardingStationId, slot.alightingStationId);
-      if (!routeSections.some((s) => affectedSet.has(s))) continue;
+      if (incidentType === "deviation") {
+        const destinationSections = STATION_SECTIONS[slot.alightingStationId] ?? [];
+        if (!destinationSections.some((s) => affectedSet.has(s))) continue;
+      } else {
+        const routeSections = getSectionsBetweenStations(slot.boardingStationId, slot.alightingStationId);
+        if (!routeSections.some((s) => affectedSet.has(s))) continue;
+      }
     }
 
     if (best === null || slot.startMinutes < best.notifyAtMinutes) {
@@ -197,7 +212,8 @@ function isRelevantForStations(
 export async function maybeSendNotifications(
   oldStatus: GlobalStatus,
   newStatus: GlobalStatus,
-  affectedSections: string[]
+  affectedSections: string[],
+  incidentType?: IncidentType
 ): Promise<void> {
   if (oldStatus === newStatus) return;
 
@@ -229,11 +245,11 @@ export async function maybeSendNotifications(
       const preferredStations: string[] = data.preferences?.stations ?? [];
 
       if (timeslots.length > 0) {
-        if (isRelevantForTimeslots(timeslots, affectedSections, now)) {
+        if (isRelevantForTimeslots(timeslots, affectedSections, now, incidentType)) {
           tokens.push(data.token as string);
         } else if (!isResolution) {
           // Skipped by timeslot — check for a relevant slot later today
-          const futureSlot = findNextRelevantSlot(timeslots, affectedSections, now);
+          const futureSlot = findNextRelevantSlot(timeslots, affectedSections, now, incidentType);
           if (futureSlot) {
             deferredCandidates.push({ token: data.token as string, ...futureSlot });
           }

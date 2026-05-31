@@ -30,7 +30,8 @@ const PANNE_KEYWORDS = [
   "panne",
   "arrêt",
   "arret",
-  "interruption service",  // More specific to avoid matching "reprise indeterminee"
+  "interruption service",  // "interruption service" or "interruption de service"
+  "interruption de service",
   "hors service",
   "interrompu",
   "fermé",
@@ -133,7 +134,9 @@ export function parseSMS(message: string): ParsedSMS {
     !isNotReprise &&
     REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw))
   ) {
-    type = "reprise";
+    type = lowerMessage.includes("reprise graduelle")
+      ? "reprise_graduelle"
+      : "reprise";
   } else if (DEVIATION_PATTERNS.some((p) => p.test(message))) {
     type = "deviation";
   } else if (PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
