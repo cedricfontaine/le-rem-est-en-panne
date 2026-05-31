@@ -58,6 +58,26 @@ interface NotificationStats {
   events: NotificationEvent[];
 }
 
+type TimelineEventType = "incident" | "notification" | "threshold";
+
+interface TimelineEvent {
+  id: string;
+  type: TimelineEventType;
+  timestamp: string;
+  incidentType?: string;
+  description?: string;
+  affectedSections?: string[];
+  isActive?: boolean;
+  oldStatus?: string;
+  newStatus?: string;
+  sentCount?: number;
+  failureCount?: number;
+  attempted?: number;
+  deferred?: boolean;
+  notifTitle?: string;
+  notifBody?: string;
+}
+
 export default function AdminReportsPage() {
   const t = useTranslations();
   const [data, setData] = useState<ReportsResponse | null>(null);
@@ -71,6 +91,9 @@ export default function AdminReportsPage() {
   const [trafficStatsError, setTrafficStatsError] = useState<string | null>(null);
   const [contactCount, setContactCount] = useState<number | null>(null);
   const [notifStats, setNotifStats] = useState<NotificationStats | null>(null);
+  const [timeline, setTimeline] = useState<TimelineEvent[] | null>(null);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
 
   const fetchReports = async (adminToken: string) => {
     try {
@@ -98,6 +121,9 @@ export default function AdminReportsPage() {
       const reportsJson: ReportsResponse = await reportsResponse.json();
       setData(reportsJson);
 
+      // Fetch timeline in background (non-blocking)
+      fetchTimeline(adminToken);
+
       if (contactsResponse.ok) {
         const { count } = await contactsResponse.json();
         setContactCount(count);
@@ -112,6 +138,22 @@ export default function AdminReportsPage() {
       setError(err instanceof Error ? err.message : "Failed to load reports");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchTimeline = async (adminToken: string) => {
+    try {
+      setTimelineLoading(true);
+      setTimelineError(null);
+      const headers = { Authorization: `Bearer ${adminToken}` };
+      const res = await fetch(`/api/admin/timeline?token=${encodeURIComponent(adminToken)}`, { headers });
+      if (!res.ok) throw new Error("Échec du chargement de la timeline");
+      const json = await res.json();
+      setTimeline(json.events);
+    } catch (err) {
+      setTimelineError(err instanceof Error ? err.message : "Erreur inconnue");
+    } finally {
+      setTimelineLoading(false);
     }
   };
 
@@ -189,6 +231,46 @@ export default function AdminReportsPage() {
       manyReports: "🔶 Signalements",
     };
     return labels[status] ?? status;
+  };
+
+  const getIncidentTypeLabel = (type: string) => {
+    const labels: Record<string, string> = {
+      panne: "🚨 Panne",
+      perturbation: "⚠️ Perturbation",
+      reprise: "✅ Reprise",
+      deviation: "↩️ Déviation",
+    };
+    return labels[type] ?? type;
+  };
+
+  const getIncidentTypeBg = (type: string) => {
+    const colors: Record<string, string> = {
+      panne: "bg-red-50 border-red-300",
+      perturbation: "bg-amber-50 border-amber-300",
+      reprise: "bg-emerald-50 border-emerald-300",
+      deviation: "bg-sky-50 border-sky-300",
+    };
+    return colors[type] ?? "bg-gray-50 border-gray-300";
+  };
+
+  const formatDay = (isoString: string) => {
+    const date = new Date(isoString);
+    return new Intl.DateTimeFormat("fr-CA", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      timeZone: "America/Toronto",
+    }).format(date);
+  };
+
+  const getDayKey = (isoString: string) => {
+    const date = new Date(isoString);
+    return new Intl.DateTimeFormat("fr-CA", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      timeZone: "America/Toronto",
+    }).format(date);
   };
 
   if (!submitted) {
@@ -462,6 +544,129 @@ export default function AdminReportsPage() {
               </div>
             )}
           </div>
+        </div>
+
+        {/* 7-day timeline */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+          <h2 className="text-xl font-bold text-gray-900 mb-4">
+            Chronologie — 7 derniers jours
+          </h2>
+          {timelineLoading && (
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              <span className="animate-spin rounded-full h-4 w-4 border-2 border-emerald-500 border-t-transparent" />
+              Chargement…
+            </div>
+          )}
+          {timelineError && (
+            <p className="text-sm text-red-600">{timelineError}</p>
+          )}
+          {timeline && timeline.length === 0 && (
+            <p className="text-sm text-gray-400">Aucun événement dans les 7 derniers jours.</p>
+          )}
+          {timeline && timeline.length > 0 && (() => {
+            // Group events by day (oldest first = already sorted)
+            const days: { key: string; label: string; events: TimelineEvent[] }[] = [];
+            for (const ev of timeline) {
+              const key = getDayKey(ev.timestamp);
+              const existing = days.find((d) => d.key === key);
+              if (existing) {
+                existing.events.push(ev);
+              } else {
+                days.push({ key, label: formatDay(ev.timestamp), events: [ev] });
+              }
+            }
+            // Show newest day first
+            days.reverse();
+            return (
+              <div className="space-y-6">
+                {days.map((day) => (
+                  <div key={day.key}>
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3 capitalize">
+                      {day.label}
+                    </p>
+                    <div className="relative border-l-2 border-gray-200 pl-5 space-y-3">
+                      {[...day.events].reverse().map((ev) => {
+                        if (ev.type === "incident") {
+                          return (
+                            <div
+                              key={ev.id}
+                              className={`relative rounded-lg border px-4 py-3 text-sm ${getIncidentTypeBg(ev.incidentType ?? "")}`}
+                            >
+                              <span className="absolute -left-[25px] top-3.5 w-3 h-3 rounded-full bg-gray-400 border-2 border-white" />
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="font-semibold">{getIncidentTypeLabel(ev.incidentType ?? "")}</span>
+                                <span className="text-xs text-gray-500 shrink-0">{formatDate(ev.timestamp)}</span>
+                              </div>
+                              {ev.description && (
+                                <p className="mt-1 text-gray-700 text-xs">{ev.description}</p>
+                              )}
+                              {ev.affectedSections && ev.affectedSections.length > 0 && (
+                                <p className="mt-1 text-xs text-gray-500">
+                                  Sections: {ev.affectedSections.join(", ")}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        }
+                        if (ev.type === "threshold") {
+                          return (
+                            <div
+                              key={ev.id}
+                              className="relative rounded-lg border border-orange-300 bg-orange-50 px-4 py-3 text-sm"
+                            >
+                              <span className="absolute -left-[25px] top-3.5 w-3 h-3 rounded-full bg-orange-400 border-2 border-white" />
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="font-semibold">🔶 Seuil de signalements atteint</span>
+                                <span className="text-xs text-gray-500 shrink-0">{formatDate(ev.timestamp)}</span>
+                              </div>
+                              {ev.notifTitle && (
+                                <p className="mt-1 text-xs font-medium text-orange-700">{ev.notifTitle}</p>
+                              )}
+                              {ev.notifBody && (
+                                <p className="text-xs text-orange-600">{ev.notifBody}</p>
+                              )}
+                              <p className="mt-1 text-xs text-gray-500">
+                                {ev.sentCount} notification{ev.sentCount !== 1 ? "s" : ""} envoyée{ev.sentCount !== 1 ? "s" : ""}
+                                {ev.attempted != null && ` / ${ev.attempted} appareils`}
+                                {ev.deferred && " · différé"}
+                              </p>
+                            </div>
+                          );
+                        }
+                        // notification
+                        return (
+                          <div
+                            key={ev.id}
+                            className="relative rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm"
+                          >
+                            <span className="absolute -left-[25px] top-3.5 w-3 h-3 rounded-full bg-blue-400 border-2 border-white" />
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className="font-semibold">
+                                📨 Notification — {getStatusLabel(ev.oldStatus ?? "")} → {getStatusLabel(ev.newStatus ?? "")}
+                              </span>
+                              <span className="text-xs text-gray-500 shrink-0">{formatDate(ev.timestamp)}</span>
+                            </div>
+                            {ev.notifTitle && (
+                              <p className="mt-1 text-xs font-medium text-blue-800">{ev.notifTitle}</p>
+                            )}
+                            {ev.notifBody && (
+                              <p className="text-xs text-blue-700">{ev.notifBody}</p>
+                            )}
+                            <p className="mt-1 text-xs text-gray-500">
+                              {ev.sentCount} ✓
+                              {ev.failureCount ? <span className="text-red-500 ml-1">{ev.failureCount} ✗</span> : null}
+                              {ev.attempted != null && ` / ${ev.attempted}`}
+                              {ev.deferred && " · différé"}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
