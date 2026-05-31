@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { activeStations } from "@/lib/stations";
 
 // ── Rate limiting ─────────────────────────────────────────────────────────────
 const isRateLimited = createRateLimiter(10 * 60 * 1000, 10);
@@ -17,20 +18,13 @@ function getClientIP(req: NextRequest): string {
 // FCM registration tokens are typically ~152 chars; allow up to 300 for safety.
 const TOKEN_MAX_LEN = 300;
 
-// Exhaustive list of valid station IDs (prevents garbage being stored)
-const VALID_STATION_IDS = new Set([
-  "brossard", "du-quartier", "panama", "ile-des-soeurs",
-  "gare-centrale", "mcgill", "edouard-montpetit", "canora", "mont-royal",
-  "cote-de-liesse", "montpellier", "du-ruisseau", "bois-franc", "sunnybrooke",
-  "roxboro-pierrefonds", "ile-bigras", "sainte-dorothee", "grand-moulin",
-  "deux-montagnes",
-]);
-
 function validateStations(raw: unknown): string[] | null {
   if (!Array.isArray(raw)) return null;
-  if (raw.length > VALID_STATION_IDS.size) return null; // more than total stations → invalid
+  // Derive valid IDs from canonical station data so new stations need only one file change.
+  const validIds = new Set(activeStations().map((s) => s.id));
+  if (raw.length > validIds.size) return null;
   for (const item of raw) {
-    if (typeof item !== "string" || !VALID_STATION_IDS.has(item)) return null;
+    if (typeof item !== "string" || !validIds.has(item)) return null;
   }
   return raw as string[];
 }
