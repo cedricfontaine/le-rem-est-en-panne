@@ -89,7 +89,7 @@ jobs:
             --region ${{ env.REGION }} \
             --platform managed \
             --service-account rem-app@${{ env.PROJECT_ID }}.iam.gserviceaccount.com \
-            --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,FACEBOOK_INGEST_TOKEN=facebook-ingest-token:latest,APIFY_API_TOKEN=apify-api-token:latest,GEMINI_API_KEY=gemini-api-key:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest,DEFERRED_NOTIF_CRON_TOKEN=deferred-notif-cron-token:latest,STATUS_API_KEY=status-api-key:latest" \
+            --set-secrets="FIREBASE_SERVICE_ACCOUNT=firebase-service-account:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,FACEBOOK_INGEST_TOKEN=facebook-ingest-token:latest,APIFY_API_TOKEN=apify-api-token:latest,GEMINI_API_KEY=gemini-api-key:latest,AGORA_RSS_CRON_TOKEN=agora-rss-cron-token:latest,DEFERRED_NOTIF_CRON_TOKEN=deferred-notif-cron-token:latest,STATUS_API_KEY=status-api-key:latest,ADMIN_TOKEN=admin-token:latest" \
             --set-env-vars="NEXT_PUBLIC_BASE_URL=https://www.le-rem-est-en-panne.ca" \
             --memory 512Mi \
             --cpu 1 \
