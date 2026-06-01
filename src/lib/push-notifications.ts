@@ -212,9 +212,10 @@ export async function maybeSendNotifications(
 
     // Build filtered token list; also collect deferred candidates (timeslot-only)
     const now = nowInEastern();
-    const tokens: string[] = [];
+    const tokensByLocale: { fr: string[]; en: string[] } = { fr: [], en: [] };
     const deferredCandidates: Array<{
       token: string;
+      locale: "fr" | "en";
       notifyAtDay: number;
       notifyAtMinutes: number;
     }> = [];
@@ -225,20 +226,21 @@ export async function maybeSendNotifications(
 
       const timeslots: NotificationTimeslot[] = data.preferences?.timeslots ?? [];
       const preferredStations: string[] = data.preferences?.stations ?? [];
+      const locale: "fr" | "en" = data.locale === "en" ? "en" : "fr";
 
       if (timeslots.length > 0) {
         if (isRelevantForTimeslots(timeslots, affectedSections, now, incidentType)) {
-          tokens.push(data.token as string);
+          tokensByLocale[locale].push(data.token as string);
         } else if (!isResolution) {
           // Skipped by timeslot — check for a relevant slot later today
           const futureSlot = findNextRelevantSlot(timeslots, affectedSections, now, incidentType);
           if (futureSlot) {
-            deferredCandidates.push({ token: data.token as string, ...futureSlot });
+            deferredCandidates.push({ token: data.token as string, locale, ...futureSlot });
           }
         }
       } else {
         if (isRelevantForStations(preferredStations, affectedSections)) {
-          tokens.push(data.token as string);
+          tokensByLocale[locale].push(data.token as string);
         }
       }
     });
@@ -252,7 +254,8 @@ export async function maybeSendNotifications(
       console.warn(`[push] Cleared ${pendingSnap.size} pending notifications (${isResolution ? "resolution" : "new incident"})`);
     }
 
-    if (tokens.length === 0 && deferredCandidates.length === 0) return;
+    const totalTokensToSend = tokensByLocale.fr.length + tokensByLocale.en.length;
+    if (totalTokensToSend === 0 && deferredCandidates.length === 0) return;
 
     const messaging = getMessaging(getApp());
 
@@ -263,64 +266,70 @@ export async function maybeSendNotifications(
     let totalFailure = 0;
     const errorCounts: Record<string, number> = {};
 
-    if (tokens.length > 0) {
-      for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
-        const batch = tokens.slice(i, i + BATCH_SIZE);
-        const response = await messaging.sendEachForMulticast({
-          tokens: batch,
-          // notification payload → displayed by Android even when app is killed
-          notification: {
-            title: content.title_fr,
-            body: content.body_fr,
-          },
-          // data payload → available in onMessageReceived for locale-aware display
-          data: {
-            title_fr: content.title_fr,
-            body_fr: content.body_fr,
-            title_en: content.title_en,
-            body_en: content.body_en,
-            status: newStatus,
-          },
-          android: {
-            priority: "high",
-            notification: {
-              channelId: "rem_alerts",
-              sound: "default",
+    if (totalTokensToSend > 0) {
+      // Send one multicast per locale so the system notification title/body matches the device language.
+      // Tokens without a stored locale default to French.
+      for (const [loc, locTokens] of Object.entries(tokensByLocale) as ["fr" | "en", string[]][]) {
+        if (locTokens.length === 0) continue;
+        const locContent = loc === "en"
+          ? { title: content.title_en, body: content.body_en }
+          : { title: content.title_fr, body: content.body_fr };
+
+        for (let i = 0; i < locTokens.length; i += BATCH_SIZE) {
+          const batch = locTokens.slice(i, i + BATCH_SIZE);
+          const response = await messaging.sendEachForMulticast({
+            tokens: batch,
+            // notification payload → displayed by Android even when app is killed
+            notification: locContent,
+            // data payload → available in onMessageReceived for locale-aware display
+            data: {
+              title_fr: content.title_fr,
+              body_fr: content.body_fr,
+              title_en: content.title_en,
+              body_en: content.body_en,
+              status: newStatus,
             },
-          },
-          fcmOptions: {
-            // Enables segmentation in the FCM Data API (delivery rate, delay, priority downgrade)
-            // per status type — visible in the admin dashboard analytics
-            analyticsLabel: newStatus,
-          },
-        });
+            android: {
+              priority: "high",
+              notification: {
+                channelId: "rem_alerts",
+                sound: "default",
+              },
+            },
+            fcmOptions: {
+              // Enables segmentation in the FCM Data API (delivery rate, delay, priority downgrade)
+              // per status type — visible in the admin dashboard analytics
+              analyticsLabel: newStatus,
+            },
+          });
 
-        const batchSuccess = response.successCount;
-        const batchFailure = response.failureCount;
-        totalSuccess += batchSuccess;
-        totalFailure += batchFailure;
+          const batchSuccess = response.successCount;
+          const batchFailure = response.failureCount;
+          totalSuccess += batchSuccess;
+          totalFailure += batchFailure;
 
-        console.warn(
-          `FCM batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batchSuccess} ok, ${batchFailure} failed (tokens ${i}–${i + batch.length - 1})`
-        );
+          console.warn(
+            `FCM batch [${loc}] ${Math.floor(i / BATCH_SIZE) + 1}: ${batchSuccess} ok, ${batchFailure} failed (tokens ${i}–${i + batch.length - 1})`
+          );
 
-        response.responses.forEach((res, idx) => {
-          if (!res.success) {
-            const code = res.error?.code ?? "unknown";
-            errorCounts[code] = (errorCounts[code] ?? 0) + 1;
-            if (
-              code === "messaging/invalid-registration-token" ||
-              code === "messaging/registration-token-not-registered" ||
-              code === "messaging/mismatched-credential"
-            ) {
-              invalidTokens.push(batch[idx]);
-            } else {
-              console.warn(
-                `FCM send failed for token[${i + idx}]: ${code} — ${res.error?.message}`
-              );
+          response.responses.forEach((res, idx) => {
+            if (!res.success) {
+              const code = res.error?.code ?? "unknown";
+              errorCounts[code] = (errorCounts[code] ?? 0) + 1;
+              if (
+                code === "messaging/invalid-registration-token" ||
+                code === "messaging/registration-token-not-registered" ||
+                code === "messaging/mismatched-credential"
+              ) {
+                invalidTokens.push(batch[idx]);
+              } else {
+                console.warn(
+                  `FCM send failed for token[${i + idx}]: ${code} — ${res.error?.message}`
+                );
+              }
             }
-          }
-        });
+          });
+        }
       }
 
       if (totalFailure > 0) {
@@ -354,7 +363,7 @@ export async function maybeSendNotifications(
         oldStatus,
         newStatus,
         totalTokens,
-        attempted: tokens.length,
+        attempted: totalTokensToSend,
         sentCount: totalSuccess,
         failureCount: totalFailure,
         ...(Object.keys(errorCounts).length > 0 && { errorCounts }),
@@ -362,7 +371,7 @@ export async function maybeSendNotifications(
       });
 
       console.warn(
-        `Push notifications: ${totalSuccess}/${tokens.length} delivered (${totalFailure} failed): ${oldStatus} → ${newStatus}`
+        `Push notifications: ${totalSuccess}/${totalTokensToSend} delivered (${totalFailure} failed): ${oldStatus} → ${newStatus}`
       );
     }
 
@@ -373,6 +382,7 @@ export async function maybeSendNotifications(
         const docId = createHash("sha256").update(c.token).digest("hex").substring(0, 32);
         deferBatch.set(db.collection(COLLECTIONS.PENDING_NOTIFICATIONS).doc(docId), {
           token: c.token,
+          locale: c.locale,
           newStatus,
           oldStatus,
           affectedSections,
@@ -413,10 +423,11 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
     const errorCounts: Record<string, number> = {};
     const BATCH_SIZE = 500;
 
-    // Group by newStatus (each group shares the same notification content)
+    // Group by newStatus + locale so each group gets content in the right language.
+    // Tokens without a stored locale default to French.
     const groups = new Map<
       string,
-      { docs: FirebaseFirestore.QueryDocumentSnapshot[]; content: NotificationContent }
+      { docs: FirebaseFirestore.QueryDocumentSnapshot[]; content: NotificationContent; locale: "fr" | "en" }
     >();
     let skipped = 0;
 
@@ -424,20 +435,26 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
       const status = doc.data().newStatus as GlobalStatus;
       const content = NOTIFICATION_CONTENT[status];
       if (!content) { skipped++; continue; }
-      if (!groups.has(status)) groups.set(status, { docs: [], content });
-      groups.get(status)!.docs.push(doc);
+      const locale: "fr" | "en" = doc.data().locale === "en" ? "en" : "fr";
+      const key = `${status}_${locale}`;
+      if (!groups.has(key)) groups.set(key, { docs: [], content, locale });
+      groups.get(key)!.docs.push(doc);
     }
 
     const deleteBatch = db.batch();
 
-    for (const [status, { docs, content }] of groups) {
+    for (const [, { docs, content, locale }] of groups) {
       const tokens = docs.map((d) => d.data().token as string);
+      const locContent = locale === "en"
+        ? { title: content.title_en, body: content.body_en }
+        : { title: content.title_fr, body: content.body_fr };
+      const status = docs[0].data().newStatus as string;
 
       for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
         const batch = tokens.slice(i, i + BATCH_SIZE);
         const resp = await messaging.sendEachForMulticast({
           tokens: batch,
-          notification: { title: content.title_fr, body: content.body_fr },
+          notification: locContent,
           data: {
             title_fr: content.title_fr,
             body_fr: content.body_fr,
