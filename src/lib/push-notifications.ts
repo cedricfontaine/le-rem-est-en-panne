@@ -213,7 +213,8 @@ export async function maybeSendNotifications(
   oldStatus: GlobalStatus,
   newStatus: GlobalStatus,
   affectedSections: string[],
-  incidentType?: IncidentType
+  incidentType?: IncidentType,
+  extraLogFields?: Record<string, unknown>
 ): Promise<void> {
   if (oldStatus === newStatus) return;
 
@@ -376,6 +377,7 @@ export async function maybeSendNotifications(
         sentCount: totalSuccess,
         failureCount: totalFailure,
         ...(Object.keys(errorCounts).length > 0 && { errorCounts }),
+        ...(extraLogFields ?? {}),
       });
 
       console.warn(
