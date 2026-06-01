@@ -33,12 +33,12 @@ afterEvaluate {
 
 android {
     namespace = "ca.leremestenpanne.remstatus"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ca.leremestenpanne.remstatus"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 3
         versionName = System.getenv("VERSION_NAME") ?: "1.0.2"
     }
