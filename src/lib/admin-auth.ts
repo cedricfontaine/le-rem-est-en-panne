@@ -2,7 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 
 export function checkAdminAuth(token: string | null): NextResponse | null {
-  const adminToken = process.env.ADMIN_TOKEN;
+  const adminToken = process.env.ADMIN_TOKEN?.trim();
   if (!adminToken) {
     console.error("[admin] ADMIN_TOKEN not configured — refusing request");
     return NextResponse.json({ error: "Server misconfiguration" }, { status: 500 });

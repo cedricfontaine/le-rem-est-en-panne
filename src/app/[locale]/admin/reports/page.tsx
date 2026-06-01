@@ -76,6 +76,7 @@ interface TimelineEvent {
   deferred?: boolean;
   notifTitle?: string;
   notifBody?: string;
+  reportCount?: number;
 }
 
 export default function AdminReportsPage() {
@@ -616,7 +617,9 @@ export default function AdminReportsPage() {
                             >
                               <span className="absolute -left-[25px] top-3.5 w-3 h-3 rounded-full bg-orange-400 border-2 border-white" />
                               <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="font-semibold">🔶 Seuil de signalements atteint</span>
+                                <span className="font-semibold">
+                                  🔶 Seuil atteint{ev.reportCount != null ? ` — ${ev.reportCount} signalements` : ""}
+                                </span>
                                 <span className="text-xs text-gray-500 shrink-0">{formatDate(ev.timestamp)}</span>
                               </div>
                               {ev.notifTitle && (
