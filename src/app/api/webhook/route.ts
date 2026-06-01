@@ -273,11 +273,12 @@ export async function POST(request: NextRequest) {
       const isDuplicate = recentIncidents.docs.some((doc) => {
         const existingMessage = doc.data().rawMessage || "";
         const normalizedExisting = normalizeMessageForDedup(existingMessage);
-        // Consider duplicate if normalized messages are very similar (same or almost same)
-        return normalizedExisting === normalizedMessage ||
-               (normalizedMessage.length > 20 &&
-                normalizedExisting.includes(normalizedMessage.substring(0, 50)) &&
-                normalizedMessage.includes(normalizedExisting.substring(0, 50)));
+        if (normalizedExisting === normalizedMessage) return true;
+        const setA = new Set(normalizedMessage.split(" ").filter(Boolean));
+        const setB = new Set(normalizedExisting.split(" ").filter(Boolean));
+        if (setA.size === 0 || setB.size === 0) return false;
+        const intersection = [...setA].filter((w) => setB.has(w)).length;
+        return intersection / (setA.size + setB.size - intersection) >= 0.8;
       });
 
       if (isDuplicate) {
