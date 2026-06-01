@@ -18,7 +18,7 @@ tasks.register("printReleaseSigning") {
         logger.lifecycle("    RELEASE_KEY_ALIAS = ${keyAlias?.takeIf { !it.isNullOrBlank() } ?: "NOT SET or empty"}")
         logger.lifecycle("    RELEASE_KEY_PASSWORD = ${if (!keyPwd.isNullOrBlank()) "set" else "NOT SET or empty"}")
 
-        val releaseConfig = project.android.buildTypes.getByName("release").signingConfig
+        val releaseConfig = extensions.getByType(com.android.build.gradle.AppExtension::class.java).buildTypes.getByName("release").signingConfig
         val name = releaseConfig?.name ?: "null"
         if (name == "debug") {
             logger.error(">>> RELEASE BUILD IS SIGNED WITH DEBUG. Fix the items above (all four env vars + existing keystore file), then run bundleRelease again.")
