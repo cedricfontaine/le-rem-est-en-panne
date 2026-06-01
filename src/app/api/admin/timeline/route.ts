@@ -36,7 +36,6 @@ export interface TimelineEvent {
   deferred?: boolean;
   notifTitle?: string;
   notifBody?: string;
-  // threshold fields
   reportCount?: number;
 }
 
@@ -106,6 +105,7 @@ export async function GET(request: Request) {
         deferred: d.deferred as boolean | undefined,
         notifTitle: content?.title_fr,
         notifBody: content?.body_fr,
+        reportCount: d.reportCount as number | undefined,
       });
     }
 
