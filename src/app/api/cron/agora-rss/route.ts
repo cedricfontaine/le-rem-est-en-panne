@@ -130,56 +130,61 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    let accepted = 0;
+    // Filter survivors: skip items without externalId, dedup, or empty text
+    const survivors: Array<{
+      externalId: string;
+      text: string;
+      timestamp: Date;
+      textPreview: string;
+    }> = [];
     let skipped = 0;
 
     for (const item of remItems) {
       const externalId = item.guid || item.link || item.id || "";
-      if (!externalId) {
-        skipped++;
-        continue;
-      }
+      if (!externalId) { skipped++; continue; }
+      if (existingIds.has(externalId)) { skipped++; continue; }
 
-      if (existingIds.has(externalId)) {
-        skipped++;
-        continue;
-      }
-
-      // Extract text from RSS item
       const text = extractRssItemText(item);
-      if (!text || text.trim().length === 0) {
+      if (!text || text.trim().length === 0) { skipped++; continue; }
+
+      const timestamp = item.pubDate ? new Date(item.pubDate) : new Date();
+      survivors.push({
+        externalId,
+        text,
+        timestamp,
+        textPreview: text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " "),
+      });
+    }
+
+    // Classify all survivors in parallel — collapses N×latency to ~1 round-trip
+    const classifications = await Promise.allSettled(
+      survivors.map(({ text }) => parseFacebookPostWithGemini(text, apiKey))
+    );
+
+    // Store accepted results
+    let accepted = 0;
+
+    for (let i = 0; i < survivors.length; i++) {
+      const { externalId, text, timestamp, textPreview } = survivors[i];
+      const result = classifications[i];
+
+      if (result.status === "rejected") {
         skipped++;
+        console.error(`[Agora RSS] Gemini API error for item ${externalId}:`, result.reason);
         continue;
       }
 
-      // Classify with Gemini
-      const textPreview = text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " ");
-      let parsed;
-      try {
-        parsed = await parseFacebookPostWithGemini(text, apiKey);
-      } catch (error) {
-        console.error(
-          `[Agora RSS] Gemini API error for item ${externalId}:`,
-          error
-        );
-        skipped++;
-        continue;
-      }
-
+      const parsed = result.value;
       console.warn(
         `[Agora RSS] Item externalId=${externalId} Gemini type=${parsed.type} stationId=${parsed.stationId ?? "null"} textPreview=${textPreview}${text.length > TEXT_PREVIEW_LEN ? "…" : ""}`
       );
 
       if (parsed.type === "skip") {
         skipped++;
-        console.warn(
-          `[Agora RSS] Skipped (not REM train): externalId=${externalId}`
-        );
+        console.warn(`[Agora RSS] Skipped (not REM train): externalId=${externalId}`);
         continue;
       }
 
-      // Store report
-      const timestamp = item.pubDate ? new Date(item.pubDate) : new Date();
       const type = VALID_TYPES.includes(parsed.type) ? parsed.type : "autre";
       const stationId = parsed.stationId ?? null;
       const expiresAt = new Date(timestamp.getTime() + oneHourMs);
@@ -197,7 +202,7 @@ export async function GET(request: NextRequest) {
         messagePreview,
       });
 
-      existingIds.add(externalId); // so same externalId later in this loop is skipped
+      existingIds.add(externalId);
       accepted++;
     }
 
