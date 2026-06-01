@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
     const prevStatusDoc = await db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get();
     const prevStatus: GlobalStatus = prevStatusDoc.data()?.globalStatus ?? "ok";
 
-    if (parsed.type === "reprise") {
+    if (parsed.type === "reprise" || parsed.type === "reprise_graduelle") {
       // Find every incident that belongs to an active chain, then cascade
       // resolution across the whole chain if the reprise overlaps ANY of its
       // members (active or already-superseded). This is necessary because we
@@ -170,8 +170,14 @@ export async function POST(request: NextRequest) {
 
       const chainsToResolve = new Set<string>();
       for (const [chainId, members] of membersByChain) {
+        // reprise_graduelle only resolves panne chains — perturbation chains stay active.
+        if (parsed.type === "reprise_graduelle") {
+          const hasPanne = members.some((m) => m.data().type === "panne");
+          if (!hasPanne) continue;
+        }
+
         if (!hasScope) {
-          // Whole-network reprise resolves every active chain.
+          // Whole-network reprise resolves every matching chain.
           chainsToResolve.add(chainId);
           continue;
         }
@@ -197,11 +203,11 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // Record reprise as inactive (reprise graduelle = service resuming, not an ongoing perturbation)
+      // Record the reprise event as inactive.
       const repriseRef = db.collection(COLLECTIONS.INCIDENTS).doc();
       batch.set(repriseRef, {
         rawMessage: smsBody,
-        type: "reprise",
+        type: parsed.type,
         affectedSections: parsed.affectedSections,
         affectedStations: parsed.affectedStations,
         description: parsed.description,
@@ -210,6 +216,34 @@ export async function POST(request: NextRequest) {
         isActive: false,
         source: "twilio",
       });
+
+      // For a gradual resumption, leave an active perturbation so that:
+      // - global status stays "perturbation" (not "ok") until the final "service normal"
+      // - if we were in panne, status drops to perturbation (correct)
+      // - if we were already in perturbation, status is unchanged (no notification)
+      // The final "service normal" reprise will resolve this incident and push to "ok".
+      let graduelleChainId: string | undefined;
+      if (parsed.type === "reprise_graduelle") {
+        const graduelleRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+        // Inherit the chainId from the chain being resolved so the final reprise closes it.
+        const firstResolvedChainId = chainsToResolve.values().next().value;
+        graduelleChainId = firstResolvedChainId ?? randomUUID();
+        batch.set(graduelleRef, {
+          rawMessage: smsBody,
+          type: "perturbation",
+          affectedSections: parsed.affectedSections,
+          affectedStations: parsed.affectedStations,
+          description: parsed.description,
+          timestamp: now,
+          resolvedAt: null,
+          isActive: true,
+          source: "twilio",
+          chainId: graduelleChainId,
+          previousIncidentId: null,
+          supersededByIncidentId: null,
+          resumptionTime: null,
+        });
+      }
 
       await batch.commit();
 
