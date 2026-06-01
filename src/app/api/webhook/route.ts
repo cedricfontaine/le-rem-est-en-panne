@@ -222,7 +222,7 @@ export async function POST(request: NextRequest) {
 
       // Update global status then notify
       const newStatus = await updateGlobalStatus(db);
-      await maybeSendNotifications(prevStatus, newStatus, notifySections);
+      await maybeSendNotifications(prevStatus, newStatus, notifySections, parsed.type);
     } else {
       // Check for duplicates before creating new incident.
       // Look for similar messages in the last 30 minutes.
@@ -314,7 +314,7 @@ export async function POST(request: NextRequest) {
 
         // Update global status then notify
         const newStatus = await updateGlobalStatus(db);
-        await maybeSendNotifications(prevStatus, newStatus, parsed.affectedSections);
+        await maybeSendNotifications(prevStatus, newStatus, parsed.affectedSections, parsed.type);
       }
     }
 
