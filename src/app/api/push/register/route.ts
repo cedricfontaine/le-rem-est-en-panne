@@ -56,11 +56,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
     }
 
-    const { token, preferences, deviceId } = body as {
+    const { token, preferences, deviceId, locale } = body as {
       token?: unknown;
       preferences?: { stations?: unknown };
       deviceId?: unknown;
+      locale?: unknown;
     };
+
+    const validatedLocale: "fr" | "en" | undefined =
+      locale === "fr" || locale === "en" ? locale : undefined;
 
     if (
       !token ||
@@ -108,6 +112,9 @@ export async function POST(request: NextRequest) {
       if (validatedDeviceId) {
         update["deviceId"] = validatedDeviceId;
       }
+      if (validatedLocale) {
+        update["locale"] = validatedLocale;
+      }
       await ref.update(update);
     } else {
       await ref.set({
@@ -118,6 +125,7 @@ export async function POST(request: NextRequest) {
           stations: stations ?? [],
         },
         ...(validatedDeviceId && { deviceId: validatedDeviceId }),
+        ...(validatedLocale && { locale: validatedLocale }),
       });
     }
 
