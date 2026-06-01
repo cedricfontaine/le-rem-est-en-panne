@@ -3,34 +3,15 @@ import { getMessaging } from "firebase-admin/messaging";
 import { FieldValue } from "firebase-admin/firestore";
 import { createHash } from "crypto";
 import type { GlobalStatus, IncidentType, NotificationTimeslot } from "@/lib/types";
-import { getSectionsBetweenStations } from "@/lib/stations";
+import { sections, getSectionsBetweenStations } from "@/lib/stations";
 
-// Sections adjacent to each station — used to filter notifications by preferred station
-const STATION_SECTIONS: Record<string, string[]> = {
-  "brossard":             ["brossard_du-quartier"],
-  "du-quartier":          ["brossard_du-quartier", "du-quartier_panama"],
-  "panama":               ["du-quartier_panama", "panama_ile-des-soeurs"],
-  "ile-des-soeurs":       ["panama_ile-des-soeurs", "ile-des-soeurs_gare-centrale"],
-  "gare-centrale":        ["ile-des-soeurs_gare-centrale", "gare-centrale_mcgill"],
-  "mcgill":               ["gare-centrale_mcgill", "mcgill_edouard-montpetit"],
-  "edouard-montpetit":    ["mcgill_edouard-montpetit", "edouard-montpetit_canora"],
-  "canora":               ["edouard-montpetit_canora", "canora_mont-royal"],
-  "mont-royal":           ["canora_mont-royal", "mont-royal_cote-de-liesse"],
-  "cote-de-liesse":       ["mont-royal_cote-de-liesse", "cote-de-liesse_montpellier"],
-  "montpellier":          ["cote-de-liesse_montpellier", "montpellier_du-ruisseau"],
-  "du-ruisseau":          ["montpellier_du-ruisseau", "du-ruisseau_bois-franc"],
-  "bois-franc":           ["du-ruisseau_bois-franc", "bois-franc_sunnybrooke", "bois-franc_des-sources"],
-  "sunnybrooke":          ["bois-franc_sunnybrooke", "sunnybrooke_roxboro-pierrefonds"],
-  "roxboro-pierrefonds":  ["sunnybrooke_roxboro-pierrefonds", "roxboro-pierrefonds_ile-bigras"],
-  "ile-bigras":           ["roxboro-pierrefonds_ile-bigras", "ile-bigras_sainte-dorothee"],
-  "sainte-dorothee":      ["ile-bigras_sainte-dorothee", "sainte-dorothee_grand-moulin"],
-  "grand-moulin":         ["sainte-dorothee_grand-moulin", "grand-moulin_deux-montagnes"],
-  "deux-montagnes":       ["grand-moulin_deux-montagnes"],
-  "des-sources":            ["bois-franc_des-sources", "des-sources_fairview-pointe-claire"],
-  "fairview-pointe-claire": ["des-sources_fairview-pointe-claire", "fairview-pointe-claire_kirkland"],
-  "kirkland":               ["fairview-pointe-claire_kirkland", "kirkland_anse-a-l-orme"],
-  "anse-a-l-orme":          ["kirkland_anse-a-l-orme"],
-};
+// Derived at module load time from rem-stations.json — single source of truth.
+// Maps each station ID to the IDs of all adjacent sections.
+const STATION_SECTIONS: Record<string, string[]> = {};
+for (const section of sections) {
+  (STATION_SECTIONS[section.fromStation] ??= []).push(section.id);
+  (STATION_SECTIONS[section.toStation] ??= []).push(section.id);
+}
 
 interface NotificationContent {
   title_fr: string;
