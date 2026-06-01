@@ -112,5 +112,5 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           packageName: ca.leremestenpanne.remstatus
           releaseFiles: android-app/app/build/outputs/bundle/release/*.aab
-          track: internal
+          tracks: internal
           status: completed
