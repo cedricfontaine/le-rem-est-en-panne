@@ -1,4 +1,4 @@
-import { getDb, getApp, COLLECTIONS } from "@/lib/firebase-admin";
+import { getDb, getApp, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { getMessaging } from "firebase-admin/messaging";
 import { FieldValue } from "firebase-admin/firestore";
 import { createHash } from "crypto";
@@ -416,6 +416,17 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
       .get();
 
     if (pendingSnap.empty) return { sent: 0, skipped: 0 };
+
+    // Don't send stale deferred notifications if the status is back to normal
+    const statusDoc = await db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get();
+    const currentStatus: string = statusDoc.data()?.globalStatus ?? "ok";
+    if (currentStatus === "ok") {
+      const cancelBatch = db.batch();
+      pendingSnap.docs.forEach((doc) => cancelBatch.delete(doc.ref));
+      await cancelBatch.commit();
+      console.warn(`[push-deferred] Status is ok — cancelled ${pendingSnap.size} pending notification(s)`);
+      return { sent: 0, skipped: pendingSnap.size };
+    }
 
     const messaging = getMessaging(getApp());
     let totalSent = 0;
