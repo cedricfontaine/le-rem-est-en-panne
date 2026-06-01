@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
       newCount >= USER_REPORTS_MANY_THRESHOLD &&
       newCount - 1 < USER_REPORTS_MANY_THRESHOLD
     ) {
-      await maybeSendNotifications("ok", "manyReports", []);
+      await maybeSendNotifications("ok", "manyReports", [], undefined, { reportCount: newCount });
     }
 
     return NextResponse.json({
