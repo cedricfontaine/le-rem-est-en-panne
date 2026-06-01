@@ -176,21 +176,21 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    let accepted = 0;
+    // First pass: filter survivors (dedup, empty text, age)
+    const survivors: Array<{
+      externalId: string;
+      text: string;
+      timestamp: Date;
+      textPreview: string;
+    }> = [];
     let skipped = 0;
 
     for (const item of items) {
       const externalId = getExternalId(item);
-      if (existingIds.has(externalId)) {
-        skipped++;
-        continue;
-      }
+      if (existingIds.has(externalId)) { skipped++; continue; }
 
       const text = getText(item);
-      if (!text) {
-        skipped++;
-        continue;
-      }
+      if (!text) { skipped++; continue; }
 
       const timestamp = getTimestamp(item);
       const ageMs = Date.now() - timestamp.getTime();
@@ -206,9 +206,33 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      const textPreview = text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " ");
-      const parsed = await parseFacebookPostWithGemini(text, apiKey);
+      survivors.push({
+        externalId,
+        text,
+        timestamp,
+        textPreview: text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " "),
+      });
+    }
 
+    // Classify all survivors in parallel — collapses N×latency to ~1 round-trip
+    const classifications = await Promise.allSettled(
+      survivors.map(({ text }) => parseFacebookPostWithGemini(text, apiKey))
+    );
+
+    // Second pass: store accepted results
+    let accepted = 0;
+
+    for (let i = 0; i < survivors.length; i++) {
+      const { externalId, text, timestamp, textPreview } = survivors[i];
+      const result = classifications[i];
+
+      if (result.status === "rejected") {
+        skipped++;
+        console.warn("[Facebook ingest] Gemini error for externalId=%s:", externalId, result.reason);
+        continue;
+      }
+
+      const parsed = result.value;
       console.warn(
         "[Facebook ingest] Post externalId=%s Gemini type=%s stationId=%s textPreview=%s",
         externalId,
@@ -219,10 +243,7 @@ export async function POST(request: NextRequest) {
 
       if (parsed.type === "skip") {
         skipped++;
-        console.warn(
-          "[Facebook ingest] Skipped (not REM train): externalId=%s",
-          externalId
-        );
+        console.warn("[Facebook ingest] Skipped (not REM train): externalId=%s", externalId);
         continue;
       }
 
@@ -242,7 +263,7 @@ export async function POST(request: NextRequest) {
         messagePreview,
       });
 
-      existingIds.add(externalId); // so same externalId later in this payload is skipped
+      existingIds.add(externalId);
       accepted++;
     }
 
