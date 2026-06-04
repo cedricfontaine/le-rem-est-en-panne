@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
-import { autoResolveStaleIncidents } from "@/lib/auto-resolve-closed-day";
-import { updateGlobalStatus } from "@/lib/global-status";
 import type {
   CurrentStatus,
   Incident,
@@ -132,17 +130,7 @@ export async function GET(request: NextRequest) {
       };
     }
 
-    // Lazily close out any incident left active past the last REM end-of-day
-    // (01:00 ET). If the problem persists, REM sends a fresh SMS at service
-    // start; yesterday's alert would otherwise linger as a false positive.
-    const autoResolvedIds = await autoResolveStaleIncidents(
-      db,
-      activeIncidentsSnap.docs,
-      now,
-    );
-
     const activeIncidents: Incident[] = activeIncidentsSnap.docs
-      .filter((doc) => !autoResolvedIds.has(doc.id))
       .map((doc) => {
         const data = doc.data();
         return {
@@ -159,12 +147,6 @@ export async function GET(request: NextRequest) {
           resumptionTime: data.resumptionTime ?? null,
         };
       });
-
-    // Keep status/current in sync for non-/api/status consumers (admin, SDK)
-    // when we actually resolved something.
-    if (autoResolvedIds.size > 0) {
-      await updateGlobalStatus(db);
-    }
 
     const activeMaintenances: Maintenance[] = maintenancesSnap.docs.map(
       (doc) => {
