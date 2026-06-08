@@ -3,7 +3,10 @@ import { createHash } from "crypto";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import { parseFacebookPostWithGemini } from "@/lib/facebook-post-parser";
+import { maybeSendNotifications } from "@/lib/push-notifications";
 import type { ReportType } from "@/lib/types";
+
+const USER_REPORTS_MANY_THRESHOLD = 15;
 
 const VALID_TYPES: ReportType[] = ["panne", "retard", "autre", "portes"];
 const MAX_POST_AGE_MS = 60 * 60 * 1000; // 1 hour – only ingest posts this fresh
@@ -159,6 +162,9 @@ export async function POST(request: NextRequest) {
     const db = getDb();
     const oneHourMs = 60 * 60 * 1000;
 
+    const prevStatusDoc = await db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get();
+    const prevGlobalStatus = prevStatusDoc.data()?.globalStatus ?? "ok";
+
     const payloadIds = items.map((item) => getExternalId(item));
     const existingIds = new Set<string>();
     // Dedup: load all externalIds already in Firestore (from this or previous runs)
@@ -275,16 +281,26 @@ export async function POST(request: NextRequest) {
         .count()
         .get();
 
+      const newCount = reportsCount.data().count;
+
       await db
         .collection(COLLECTIONS.STATUS)
         .doc(STATUS_DOC_ID)
         .set(
           {
-            activeUserReports: reportsCount.data().count,
+            activeUserReports: newCount,
             lastUpdate: FieldValue.serverTimestamp(),
           },
           { merge: true }
         );
+
+      if (
+        prevGlobalStatus === "ok" &&
+        newCount >= USER_REPORTS_MANY_THRESHOLD &&
+        newCount - accepted < USER_REPORTS_MANY_THRESHOLD
+      ) {
+        await maybeSendNotifications("ok", "manyReports", [], undefined, { reportCount: newCount });
+      }
     }
 
     return NextResponse.json({
