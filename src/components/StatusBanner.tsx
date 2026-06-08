@@ -87,6 +87,8 @@ export default function StatusBanner({ status, lastUpdate, resumptionTime }: Sta
     <div className="animate-slide-up">
       {/* Main Status Card */}
       <div
+        aria-live={status === "panne" ? "assertive" : "polite"}
+        aria-atomic="true"
         className={`
           ${config.bgClass}
           ${config.pulseClass}
@@ -99,6 +101,7 @@ export default function StatusBanner({ status, lastUpdate, resumptionTime }: Sta
           {/* Status Icon */}
           <div className="flex justify-center mb-4 sm:mb-6">
             <div
+              aria-hidden="true"
               className="
                 bg-white/15
                 border border-white/20
