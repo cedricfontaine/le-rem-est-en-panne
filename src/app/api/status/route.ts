@@ -13,7 +13,6 @@ import type {
 } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-export const revalidate = 10; // Cache for 10 seconds
 
 // Rate limiting: by IP for anonymous (e.g. web), by API key for apps
 const statusRateLimitByIP = new Map<string, number[]>();
