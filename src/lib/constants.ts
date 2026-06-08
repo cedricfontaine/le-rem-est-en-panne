@@ -1,0 +1,1 @@
+export const USER_REPORTS_MANY_THRESHOLD = 15;

@@ -1,6 +1,7 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { COLLECTIONS, STATUS_DOC_ID } from "./firebase-admin";
 import type { GlobalStatus } from "./types";
+import { USER_REPORTS_MANY_THRESHOLD } from "./constants";
 
 /**
  * Recomputes the `status/current` document from Firestore state and returns
@@ -53,7 +54,6 @@ export async function updateGlobalStatus(db: Firestore): Promise<GlobalStatus> {
   }
 
   // Override: many community reports → manyReports
-  const USER_REPORTS_MANY_THRESHOLD = 15;
   if (globalStatus === "ok" && activeReports.size >= USER_REPORTS_MANY_THRESHOLD) {
     globalStatus = "manyReports";
   }

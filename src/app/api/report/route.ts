@@ -6,9 +6,7 @@ import { maybeSendNotifications } from "@/lib/push-notifications";
 import { FieldValue } from "firebase-admin/firestore";
 import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
 import type { ReportRequest, ReportResponse, ReportType } from "@/lib/types";
-
-// Number of user reports in the last hour that triggers a "manyReports" push notification
-const USER_REPORTS_MANY_THRESHOLD = 15;
+import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
 
 const isRateLimited = createRateLimiter(60 * 1000, 10);
 
