@@ -11,35 +11,30 @@ interface StatusBannerProps {
 
 const STATUS_CONFIG = {
   panne: {
-    text: "yes",
     description: "down",
     bgClass: "bg-red-600",
     icon: "✕",
     pulseClass: "animate-pulse-slow",
   },
   perturbation: {
-    text: "disrupted",
     description: "disruption",
     bgClass: "bg-amber-500",
     icon: "!",
     pulseClass: "",
   },
   maintenance: {
-    text: "maintenance",
     description: "maintenanceActive",
     bgClass: "bg-blue-600",
     icon: "⚙",
     pulseClass: "",
   },
   ok: {
-    text: "no",
     description: "ok",
     bgClass: "bg-emerald-600",
     icon: "✓",
     pulseClass: "",
   },
   manyReports: {
-    text: "maybe",
     description: "manyReports",
     bgClass: "bg-amber-400",
     icon: "!",
