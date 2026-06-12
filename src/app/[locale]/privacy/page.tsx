@@ -51,9 +51,9 @@ export default function PrivacyPage() {
 
         <section className="mb-8">
           <h2 className="text-lg font-semibold text-gray-900 mb-2">
-            {t("futureTitle")}
+            {t("notificationsTitle")}
           </h2>
-          <p className="text-gray-600 whitespace-pre-line">{t("futureBody")}</p>
+          <p className="text-gray-600 whitespace-pre-line">{t("notificationsBody")}</p>
         </section>
 
         <p className="pt-4">

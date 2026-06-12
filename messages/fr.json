@@ -153,8 +153,8 @@
     "websiteTitle": "Site web",
     "websiteBody": "Le site utilise les signalements des utilisateurs (type de problème, station éventuelle) et des alertes officielles pour afficher le statut du REM. Les signalements sont limités par adresse IP (hachée) pour éviter les abus. Pour toute question sur les données du site, utilisez la page Contact.",
     "contactLink": "Page Contact",
-    "futureTitle": "Évolutions (notifications)",
-    "futureBody": "Une future version de l'application pourrait proposer des notifications push (ex. lorsque le REM est en panne ou reprend). Dans ce cas, un identifiant de notification (token) serait utilisé pour vous envoyer ces alertes ; la politique de confidentialité sera mise à jour en conséquence.",
+    "notificationsTitle": "Notifications push",
+    "notificationsBody": "Si vous activez les notifications, l'application enregistre un identifiant de notification (token FCM) sur notre serveur. Ce token sert uniquement à vous envoyer des alertes de service (ex. lorsque le REM est en panne ou reprend). Vous pouvez vous désabonner à tout moment depuis la page Notifications ou en désinstallant l'application. Les tokens sont supprimés automatiquement lorsqu'ils deviennent invalides.",
     "back": "Retour au statut REM"
   }
 }
