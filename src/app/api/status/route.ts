@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { autoResolveStaleIncidents } from "@/lib/auto-resolve-closed-day";
 import { updateGlobalStatus } from "@/lib/global-status";
+import { createRateLimiter } from "@/lib/rate-limit";
 import type {
   CurrentStatus,
   Incident,
@@ -14,12 +15,8 @@ import type {
 
 export const dynamic = "force-dynamic";
 
-// Rate limiting: by IP for anonymous (e.g. web), by API key for apps
-const statusRateLimitByIP = new Map<string, number[]>();
-const statusRateLimitByKey = new Map<string, number[]>();
-const STATUS_RATE_WINDOW_MS = 60 * 1000; // 1 minute
-const MAX_REQUESTS_PER_IP = 120; // ~2/sec, enough for aggressive polling
-const MAX_REQUESTS_PER_KEY = 200; // per key (e.g. iOS app) per minute
+const isRateLimitedByIP = createRateLimiter(60 * 1000, 120);
+const isRateLimitedByKey = createRateLimiter(60 * 1000, 200);
 
 function hashIdentifier(value: string): string {
   return createHash("sha256").update(value).digest("hex").substring(0, 16);
@@ -41,18 +38,6 @@ function getStatusAPIKey(request: NextRequest): string | null {
   return null;
 }
 
-function isStatusRateLimited(identifier: string, byKey: boolean): boolean {
-  const map = byKey ? statusRateLimitByKey : statusRateLimitByIP;
-  const limit = byKey ? MAX_REQUESTS_PER_KEY : MAX_REQUESTS_PER_IP;
-  const now = Date.now();
-  const times = map.get(identifier) ?? [];
-  const recent = times.filter((t) => now - t < STATUS_RATE_WINDOW_MS);
-  if (recent.length >= limit) return true;
-  recent.push(now);
-  map.set(identifier, recent);
-  return false;
-}
-
 export async function GET(request: NextRequest) {
   try {
     const apiKey = getStatusAPIKey(request);
@@ -60,7 +45,8 @@ export async function GET(request: NextRequest) {
     const hasValidKey = !!expectedKey && !!apiKey && apiKey === expectedKey;
 
     const identifier = hasValidKey ? hashIdentifier(apiKey) : hashIdentifier(getClientIP(request));
-    if (isStatusRateLimited(identifier, hasValidKey)) {
+    const limited = hasValidKey ? isRateLimitedByKey(identifier) : isRateLimitedByIP(identifier);
+    if (limited) {
       return NextResponse.json(
         { error: "Too many requests" },
         { status: 429 }
