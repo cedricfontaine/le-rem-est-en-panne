@@ -6,11 +6,7 @@
   "status": {
     "loadError": "Impossible de charger le statut",
     "retry": "Réessayer",
-    "yes": "OUI",
-    "no": "NON",
-    "maybe": "PEUT-ÊTRE",
     "maintenance": "MAINTENANCE",
-    "disrupted": "PERTURBÉ",
     "down": "Le REM est en panne",
     "ok": "Le REM fonctionne normalement",
     "maintenanceActive": "Le REM est en maintenance planifiée",

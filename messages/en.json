@@ -6,11 +6,7 @@
   "status": {
     "loadError": "Failed to load status",
     "retry": "Try again",
-    "yes": "YES",
-    "no": "NO",
-    "maybe": "MAYBE",
     "maintenance": "MAINTENANCE",
-    "disrupted": "DISRUPTED",
     "down": "The REM is down",
     "ok": "The REM is running normally",
     "maintenanceActive": "The REM is under planned maintenance",
