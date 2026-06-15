@@ -7,6 +7,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
 import type { ReportRequest, ReportResponse, ReportType } from "@/lib/types";
 import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
+import { incrementReportsByHour } from "@/lib/reports-by-hour";
 
 const isRateLimited = createRateLimiter(60 * 1000, 10);
 
@@ -151,6 +152,7 @@ export async function POST(request: NextRequest) {
       ...(userAgentStored && { userAgent: userAgentStored }),
       ...(deviceId && { deviceId }),
     });
+    await incrementReportsByHour(db, now);
 
     // Update the user reports count in status
     const reportsCount = await db
