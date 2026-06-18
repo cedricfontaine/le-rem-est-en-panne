@@ -135,8 +135,10 @@ export async function POST(request: NextRequest) {
 
     // Create the report (store user-agent for web reports to help spot bots/abuse)
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
+    // Only store printable ASCII — rejects HTML tags, control chars, and log-injection payloads.
+    const UA_SAFE_PATTERN = /^[\x20-\x7E]{1,512}$/;
     const userAgentStored =
-      userAgent && userAgent.length > 0 ? userAgent.slice(0, 512) : null;
+      userAgent && UA_SAFE_PATTERN.test(userAgent) ? userAgent : null;
 
     const noteSanitized = body.note?.trim().slice(0, 500) || null;
 
