@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -106,8 +107,10 @@ class RemFirebaseMessagingService : FirebaseMessagingService() {
             val url = "$baseUrl/api/push/register"
 
             val deviceId = deviceIdHash(context)
-            val deviceIdField = if (deviceId != null) ""","deviceId":"$deviceId"""" else ""
-            val json = """{"token":"$token","preferences":{"stations":[]}$deviceIdField}"""
+            val json = JSONObject()
+                .put("token", token)
+                .apply { if (deviceId != null) put("deviceId", deviceId) }
+                .toString()
 
             Thread {
                 try {
