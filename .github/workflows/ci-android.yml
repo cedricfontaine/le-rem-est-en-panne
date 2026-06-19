@@ -29,7 +29,50 @@ jobs:
           packages: "tools platform-tools build-tools;36.0.0 platforms;android-36"
 
       - name: Write google-services.json
-        run: echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 --decode > android-app/app/google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          TARGET="android-app/app/google-services.json"
+          # Dependabot (and forks) run without access to repository secrets.
+          # When the secret is unavailable, fall back to a structurally valid
+          # placeholder so the build can compile and CI can validate the change.
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "GOOGLE_SERVICES_JSON secret unavailable — writing placeholder for build verification"
+            cat > "$TARGET" <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "placeholder",
+              "storage_bucket": "placeholder.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "ca.leremestenpanne.remstatus"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  { "current_key": "placeholder_api_key" }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+          else
+            printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > "$TARGET"
+          fi
+          python3 -m json.tool "$TARGET" > /dev/null \
+            && echo "google-services.json OK ($(wc -c < "$TARGET") bytes)" \
+            || { echo "::error::google-services.json is not valid JSON"; exit 1; }
 
       - name: Build debug APK
         run: cd android-app && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
