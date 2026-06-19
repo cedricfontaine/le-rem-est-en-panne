@@ -24,12 +24,22 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          # android-37 is only listed in the v3 SDK repository manifest, which
-          # requires cmdline-tools 21.0+ (the runner ships 20.0 by default).
-          cmdline-tools-version: "21.0"
-          packages: "tools platform-tools build-tools;37.0.0 platforms;android-37"
+        run: |
+          # androidx.core 1.19.0 requires compileSdk 37, but platforms;android-37
+          # is only listed in the v3 SDK repository manifest, which needs
+          # cmdline-tools 21.0+. The runner ships an older cmdline-tools and the
+          # setup-android action can't fetch 21.0 by version string, so upgrade
+          # the preinstalled SDK's cmdline-tools to the latest build manually.
+          set -euo pipefail
+          cd "$ANDROID_SDK_ROOT/cmdline-tools"
+          curl -fsSL -o tools.zip \
+            https://dl.google.com/android/repository/commandlinetools-linux-15641748_latest.zip
+          unzip -q -o tools.zip
+          rm -rf latest && mv cmdline-tools latest && rm tools.zip
+          SDKMANAGER="latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "build-tools;37.0.0" "platforms;android-37"
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
       - name: Write google-services.json
         env:
