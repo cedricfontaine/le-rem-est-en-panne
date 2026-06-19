@@ -41,7 +41,7 @@ jobs:
       - name: Setup Android SDK packages
         run: |
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager \
-            "tools" "platform-tools" "build-tools;35.0.0" "platforms;android-35" 2>&1 | tail -5
+            "tools" "platform-tools" "build-tools;37.0.0" "platforms;android-37" 2>&1 | tail -5
 
       - name: Write google-services.json
         env:

@@ -26,7 +26,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: "tools platform-tools build-tools;36.0.0 platforms;android-36"
+          packages: "tools platform-tools build-tools;37.0.0 platforms;android-37"
 
       - name: Write google-services.json
         env:

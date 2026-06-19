@@ -33,7 +33,7 @@ afterEvaluate {
 
 android {
     namespace = "ca.leremestenpanne.remstatus"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "ca.leremestenpanne.remstatus"
