@@ -52,6 +52,7 @@ export const COLLECTIONS = {
   INCIDENTS: "incidents",
   MAINTENANCES: "maintenances",
   USER_REPORTS: "userReports",
+  REPORTS_BY_HOUR: "reportsByHour",
   STATUS: "status",
   CONTACT_MESSAGES: "contactMessages",
   FCM_TOKENS: "fcmTokens",

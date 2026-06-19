@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
+import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
-import { autoResolveStaleIncidents } from "@/lib/auto-resolve-closed-day";
-import { updateGlobalStatus } from "@/lib/global-status";
 import { createRateLimiter } from "@/lib/rate-limit";
 import type {
   CurrentStatus,
@@ -64,7 +63,7 @@ export async function GET(request: NextRequest) {
       activeIncidentsSnap,
       maintenancesSnap,
       reportsSnap,
-      reportsLast7DaysSnap,
+      reportsByHourSnap,
       historySnap,
     ] = await Promise.all([
       db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get(),
@@ -80,7 +79,7 @@ export async function GET(request: NextRequest) {
         .orderBy("startDate", "asc")
         .get(),
       db.collection(COLLECTIONS.USER_REPORTS).where("timestamp", ">=", oneHourAgo).get(),
-      db.collection(COLLECTIONS.USER_REPORTS).where("timestamp", ">=", sevenDaysAgo).get(),
+      db.collection(COLLECTIONS.REPORTS_BY_HOUR).where(FieldPath.documentId(), ">=", sevenDaysAgo.toISOString()).get(),
       db
         .collection(COLLECTIONS.INCIDENTS)
         .where("timestamp", ">=", sevenDaysAgo)
@@ -117,17 +116,7 @@ export async function GET(request: NextRequest) {
       };
     }
 
-    // Lazily close out any incident left active past the last REM end-of-day
-    // (01:00 ET). If the problem persists, REM sends a fresh SMS at service
-    // start; yesterday's alert would otherwise linger as a false positive.
-    const autoResolvedIds = await autoResolveStaleIncidents(
-      db,
-      activeIncidentsSnap.docs,
-      now,
-    );
-
     const activeIncidents: Incident[] = activeIncidentsSnap.docs
-      .filter((doc) => !autoResolvedIds.has(doc.id))
       .map((doc) => {
         const data = doc.data();
         return {
@@ -144,12 +133,6 @@ export async function GET(request: NextRequest) {
           resumptionTime: data.resumptionTime ?? null,
         };
       });
-
-    // Keep status/current in sync for non-/api/status consumers (admin, SDK)
-    // when we actually resolved something.
-    if (autoResolvedIds.size > 0) {
-      await updateGlobalStatus(db);
-    }
 
     const activeMaintenances: Maintenance[] = maintenancesSnap.docs.map(
       (doc) => {
@@ -200,30 +183,21 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    // User reports in last 7 days: group by hour, keep hours with >3 reports (chronological by panne date)
-    const countByHour = new Map<string, number>();
-    const minByHour = new Map<string, Date>();
-    const maxByHour = new Map<string, Date>();
-    reportsLast7DaysSnap.docs.forEach((doc) => {
-      const ts = doc.data().timestamp?.toDate?.();
-      if (!ts) return;
-      const hourStart = new Date(ts);
-      hourStart.setUTCMinutes(0, 0, 0);
-      const key = hourStart.toISOString();
-      countByHour.set(key, (countByHour.get(key) ?? 0) + 1);
-      const existingMin = minByHour.get(key);
-      if (!existingMin || ts.getTime() < existingMin.getTime()) minByHour.set(key, ts);
-      const existingMax = maxByHour.get(key);
-      if (!existingMax || ts.getTime() > existingMax.getTime()) maxByHour.set(key, ts);
-    });
-    const reportsByHour = Array.from(countByHour.entries())
-      .filter(([, count]) => count > 3)
-      .map(([hour, count]) => ({
-        hour,
-        count,
-        firstAt: minByHour.get(hour)?.toISOString(),
-        lastAt: maxByHour.get(hour)?.toISOString(),
-      }))
+    // User reports in last 7 days: read from pre-aggregated reportsByHour collection,
+    // keep hours with >3 reports, sorted chronologically.
+    const reportsByHour = reportsByHourSnap.docs
+      .filter((doc) => {
+        const count = doc.data().count as number;
+        return count > 3;
+      })
+      .map((doc) => {
+        const data = doc.data();
+        return {
+          hour: doc.id,
+          count: data.count as number,
+          lastAt: data.lastAt?.toDate?.()?.toISOString(),
+        };
+      })
       .sort((a, b) => a.hour.localeCompare(b.hour));
 
     const recentHistory: Incident[] = historySnap.docs

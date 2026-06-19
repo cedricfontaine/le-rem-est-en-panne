@@ -13,10 +13,10 @@ import type {
  * status during the dead hours (01:00–05:00) and until the first morning
  * alert arrives.
  *
- * Instead of running a cron job, `autoResolveStaleIncidents` is called from
- * the main status API whenever someone queries it. It's idempotent and
- * silent (no push notifications — a 1 AM "service resumed" alert would be
- * confusing).
+ * `autoResolveStaleIncidents` is invoked from the every-minute
+ * deferred-notifications cron (see `api/cron/deferred-notifications`), keeping
+ * it off the cacheable status read path. It's idempotent and silent (no push
+ * notifications — a 1 AM "service resumed" alert would be confusing).
  */
 
 // ── Toronto time helpers ──────────────────────────────────────────────────────
@@ -111,8 +111,7 @@ let lastAutoResolveAt = 0;
  * incident IDs so the caller can filter them out of its in-memory active list.
  *
  * The `activeDocs` argument is the already-fetched `isActive == true` query
- * result — passing it in avoids a duplicate Firestore read from the status
- * route, which has just done the same query.
+ * result — passing it in lets the caller reuse a query it has already run.
  */
 export async function autoResolveStaleIncidents(
   db: Firestore,

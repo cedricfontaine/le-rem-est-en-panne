@@ -87,6 +87,17 @@ export default function StatusClient({ initialData }: Props) {
   const defaultStatus: GlobalStatus = "ok";
   const status = data?.status.globalStatus || defaultStatus;
 
+  useEffect(() => {
+    const titles: Record<GlobalStatus, string> = {
+      panne: t("status.pageTitle.panne"),
+      perturbation: t("status.pageTitle.perturbation"),
+      maintenance: t("status.pageTitle.maintenance"),
+      manyReports: t("status.pageTitle.manyReports"),
+      ok: t("status.pageTitle.ok"),
+    };
+    document.title = data ? titles[status] : t("status.pageTitle.default");
+  }, [data, status, t]);
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}

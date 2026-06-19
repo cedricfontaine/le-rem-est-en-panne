@@ -7,6 +7,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
 import type { ReportRequest, ReportResponse, ReportType } from "@/lib/types";
 import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
+import { incrementReportsByHour } from "@/lib/reports-by-hour";
 
 const isRateLimited = createRateLimiter(60 * 1000, 10);
 
@@ -135,8 +136,10 @@ export async function POST(request: NextRequest) {
 
     // Create the report (store user-agent for web reports to help spot bots/abuse)
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
+    // Only store printable ASCII — rejects HTML tags, control chars, and log-injection payloads.
+    const UA_SAFE_PATTERN = /^[\x20-\x7E]{1,512}$/;
     const userAgentStored =
-      userAgent && userAgent.length > 0 ? userAgent.slice(0, 512) : null;
+      userAgent && UA_SAFE_PATTERN.test(userAgent) ? userAgent : null;
 
     const noteSanitized = body.note?.trim().slice(0, 500) || null;
 
@@ -151,6 +154,7 @@ export async function POST(request: NextRequest) {
       ...(userAgentStored && { userAgent: userAgentStored }),
       ...(deviceId && { deviceId }),
     });
+    await incrementReportsByHour(db, now);
 
     // Update the user reports count in status
     const reportsCount = await db

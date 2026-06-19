@@ -15,7 +15,15 @@
     "lastUpdate": "Dernière mise à jour",
     "since": "Depuis",
     "started": "Début",
-    "resumptionTime": "Reprise prévue"
+    "resumptionTime": "Reprise prévue",
+    "pageTitle": {
+      "panne": "🚨 Le REM est en panne",
+      "perturbation": "⚠️ Le REM est perturbé",
+      "maintenance": "🔧 Le REM est en maintenance",
+      "manyReports": "🔶 Signalements sur le REM",
+      "ok": "✓ Le REM fonctionne normalement",
+      "default": "Le REM est-il en panne?"
+    }
   },
   "sections": {
     "title": "Sections affectées",

@@ -4,6 +4,7 @@ import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import { parseFacebookPostWithGemini } from "@/lib/facebook-post-parser";
 import { maybeSendNotifications } from "@/lib/push-notifications";
+import { incrementReportsByHour } from "@/lib/reports-by-hour";
 import type { ReportType } from "@/lib/types";
 
 const USER_REPORTS_MANY_THRESHOLD = 15;
@@ -268,6 +269,7 @@ export async function POST(request: NextRequest) {
         externalId,
         messagePreview,
       });
+      await incrementReportsByHour(db, timestamp);
 
       existingIds.add(externalId);
       accepted++;
