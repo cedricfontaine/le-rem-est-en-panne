@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
+import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
+import { createRateLimiter } from "@/lib/rate-limit";
 import type {
   CurrentStatus,
   Incident,
@@ -11,14 +13,9 @@ import type {
 } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-export const revalidate = 10; // Cache for 10 seconds
 
-// Rate limiting: by IP for anonymous (e.g. web), by API key for apps
-const statusRateLimitByIP = new Map<string, number[]>();
-const statusRateLimitByKey = new Map<string, number[]>();
-const STATUS_RATE_WINDOW_MS = 60 * 1000; // 1 minute
-const MAX_REQUESTS_PER_IP = 120; // ~2/sec, enough for aggressive polling
-const MAX_REQUESTS_PER_KEY = 200; // per key (e.g. iOS app) per minute
+const isRateLimitedByIP = createRateLimiter(60 * 1000, 120);
+const isRateLimitedByKey = createRateLimiter(60 * 1000, 200);
 
 function hashIdentifier(value: string): string {
   return createHash("sha256").update(value).digest("hex").substring(0, 16);
@@ -40,18 +37,6 @@ function getStatusAPIKey(request: NextRequest): string | null {
   return null;
 }
 
-function isStatusRateLimited(identifier: string, byKey: boolean): boolean {
-  const map = byKey ? statusRateLimitByKey : statusRateLimitByIP;
-  const limit = byKey ? MAX_REQUESTS_PER_KEY : MAX_REQUESTS_PER_IP;
-  const now = Date.now();
-  const times = map.get(identifier) ?? [];
-  const recent = times.filter((t) => now - t < STATUS_RATE_WINDOW_MS);
-  if (recent.length >= limit) return true;
-  recent.push(now);
-  map.set(identifier, recent);
-  return false;
-}
-
 export async function GET(request: NextRequest) {
   try {
     const apiKey = getStatusAPIKey(request);
@@ -59,7 +44,8 @@ export async function GET(request: NextRequest) {
     const hasValidKey = !!expectedKey && !!apiKey && apiKey === expectedKey;
 
     const identifier = hasValidKey ? hashIdentifier(apiKey) : hashIdentifier(getClientIP(request));
-    if (isStatusRateLimited(identifier, hasValidKey)) {
+    const limited = hasValidKey ? isRateLimitedByKey(identifier) : isRateLimitedByIP(identifier);
+    if (limited) {
       return NextResponse.json(
         { error: "Too many requests" },
         { status: 429 }
@@ -77,7 +63,7 @@ export async function GET(request: NextRequest) {
       activeIncidentsSnap,
       maintenancesSnap,
       reportsSnap,
-      reportsLast7DaysSnap,
+      reportsByHourSnap,
       historySnap,
     ] = await Promise.all([
       db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get(),
@@ -93,7 +79,7 @@ export async function GET(request: NextRequest) {
         .orderBy("startDate", "asc")
         .get(),
       db.collection(COLLECTIONS.USER_REPORTS).where("timestamp", ">=", oneHourAgo).get(),
-      db.collection(COLLECTIONS.USER_REPORTS).where("timestamp", ">=", sevenDaysAgo).get(),
+      db.collection(COLLECTIONS.REPORTS_BY_HOUR).where(FieldPath.documentId(), ">=", sevenDaysAgo.toISOString()).get(),
       db
         .collection(COLLECTIONS.INCIDENTS)
         .where("timestamp", ">=", sevenDaysAgo)
@@ -197,30 +183,21 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    // User reports in last 7 days: group by hour, keep hours with >3 reports (chronological by panne date)
-    const countByHour = new Map<string, number>();
-    const minByHour = new Map<string, Date>();
-    const maxByHour = new Map<string, Date>();
-    reportsLast7DaysSnap.docs.forEach((doc) => {
-      const ts = doc.data().timestamp?.toDate?.();
-      if (!ts) return;
-      const hourStart = new Date(ts);
-      hourStart.setUTCMinutes(0, 0, 0);
-      const key = hourStart.toISOString();
-      countByHour.set(key, (countByHour.get(key) ?? 0) + 1);
-      const existingMin = minByHour.get(key);
-      if (!existingMin || ts.getTime() < existingMin.getTime()) minByHour.set(key, ts);
-      const existingMax = maxByHour.get(key);
-      if (!existingMax || ts.getTime() > existingMax.getTime()) maxByHour.set(key, ts);
-    });
-    const reportsByHour = Array.from(countByHour.entries())
-      .filter(([, count]) => count > 3)
-      .map(([hour, count]) => ({
-        hour,
-        count,
-        firstAt: minByHour.get(hour)?.toISOString(),
-        lastAt: maxByHour.get(hour)?.toISOString(),
-      }))
+    // User reports in last 7 days: read from pre-aggregated reportsByHour collection,
+    // keep hours with >3 reports, sorted chronologically.
+    const reportsByHour = reportsByHourSnap.docs
+      .filter((doc) => {
+        const count = doc.data().count as number;
+        return count > 3;
+      })
+      .map((doc) => {
+        const data = doc.data();
+        return {
+          hour: doc.id,
+          count: data.count as number,
+          lastAt: data.lastAt?.toDate?.()?.toISOString(),
+        };
+      })
       .sort((a, b) => a.hour.localeCompare(b.hour));
 
     const recentHistory: Incident[] = historySnap.docs

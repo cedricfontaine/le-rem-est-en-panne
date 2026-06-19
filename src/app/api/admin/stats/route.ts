@@ -13,11 +13,26 @@ function hashIP(ip: string): string {
   return createHash("sha256").update(ip).digest("hex").substring(0, 16);
 }
 
+interface LogEntryHttp {
+  metadata?: { httpRequest?: { remoteIp?: string; requestUrl?: string } };
+  data?: { httpRequest?: { remoteIp?: string; requestUrl?: string } };
+  jsonPayload?: { remoteIp?: string; message?: string };
+  textPayload?: string;
+}
+
+function extractRequestUrl(entry: LogEntryHttp): string {
+  return (
+    entry.metadata?.httpRequest?.requestUrl ??
+    entry.data?.httpRequest?.requestUrl ??
+    ""
+  );
+}
+
 // Extract and hash IP address from Cloud Run log entry
-function extractAndHashIPFromLogEntry(entry: any): string | null {
+function extractAndHashIPFromLogEntry(entry: LogEntryHttp): string | null {
   try {
     let ip: string | null = null;
-    
+
     // Cloud Run logs structure: entry.metadata.httpRequest (confirmed by test script)
     // Try metadata first (most common in Cloud Run)
     if (entry.metadata?.httpRequest?.remoteIp) {
@@ -109,22 +124,15 @@ export async function GET(request: Request) {
     let totalRequestsLastHour = 0;
 
     for (const entry of entriesLastHour) {
-      // Exclude admin and sensitive API endpoints (but include public APIs like /api/status)
-      // Check metadata structure (Cloud Run logs use metadata.httpRequest)
-      const entryAny = entry as any; // Type assertion needed for httpRequest access
-      const requestUrl = entryAny.metadata?.httpRequest?.requestUrl || 
-                        entryAny.data?.httpRequest?.requestUrl || 
-                        "";
-      
-      // Exclude only admin endpoints and sensitive APIs, not all /api/* endpoints
-      if (requestUrl.includes("/admin/") || 
-          requestUrl.includes("/api/admin/") || 
+      const requestUrl = extractRequestUrl(entry as LogEntryHttp);
+      if (requestUrl.includes("/admin/") ||
+          requestUrl.includes("/api/admin/") ||
           requestUrl.includes("/api/webhook") ||
           requestUrl.includes("/api/track")) {
         continue;
       }
 
-      const hashedIP = extractAndHashIPFromLogEntry(entry);
+      const hashedIP = extractAndHashIPFromLogEntry(entry as LogEntryHttp);
       if (hashedIP) {
         hashedIPsLastHour.add(hashedIP);
         totalRequestsLastHour++;
@@ -155,22 +163,15 @@ export async function GET(request: Request) {
     let totalRequestsLast24h = 0;
 
     for (const entry of entriesLast24h) {
-      // Exclude admin and sensitive API endpoints (but include public APIs like /api/status)
-      // Check metadata structure (Cloud Run logs use metadata.httpRequest)
-      const entryAny = entry as any; // Type assertion needed for httpRequest access
-      const requestUrl = entryAny.metadata?.httpRequest?.requestUrl || 
-                        entryAny.data?.httpRequest?.requestUrl || 
-                        "";
-      
-      // Exclude only admin endpoints and sensitive APIs, not all /api/* endpoints
-      if (requestUrl.includes("/admin/") || 
-          requestUrl.includes("/api/admin/") || 
+      const requestUrl = extractRequestUrl(entry as LogEntryHttp);
+      if (requestUrl.includes("/admin/") ||
+          requestUrl.includes("/api/admin/") ||
           requestUrl.includes("/api/webhook") ||
           requestUrl.includes("/api/track")) {
         continue;
       }
 
-      const hashedIP = extractAndHashIPFromLogEntry(entry);
+      const hashedIP = extractAndHashIPFromLogEntry(entry as LogEntryHttp);
       if (hashedIP) {
         hashedIPsLast24h.add(hashedIP);
         totalRequestsLast24h++;

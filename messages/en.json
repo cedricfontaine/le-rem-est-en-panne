@@ -6,11 +6,7 @@
   "status": {
     "loadError": "Failed to load status",
     "retry": "Try again",
-    "yes": "YES",
-    "no": "NO",
-    "maybe": "MAYBE",
     "maintenance": "MAINTENANCE",
-    "disrupted": "DISRUPTED",
     "down": "The REM is down",
     "ok": "The REM is running normally",
     "maintenanceActive": "The REM is under planned maintenance",
@@ -19,7 +15,15 @@
     "lastUpdate": "Last update",
     "since": "Since",
     "started": "Started",
-    "resumptionTime": "Expected resumption"
+    "resumptionTime": "Expected resumption",
+    "pageTitle": {
+      "panne": "🚨 REM is down",
+      "perturbation": "⚠️ REM disrupted",
+      "maintenance": "🔧 REM under maintenance",
+      "manyReports": "🔶 REM reports",
+      "ok": "✓ REM running normally",
+      "default": "Is the REM down?"
+    }
   },
   "sections": {
     "title": "Affected sections",
@@ -157,8 +161,8 @@
     "websiteTitle": "Website",
     "websiteBody": "The website uses user reports (problem type, optional station) and official alerts to display REM status. Reports are rate-limited by IP address (hashed) to prevent abuse. For any questions about site data, use the Contact page.",
     "contactLink": "Contact page",
-    "futureTitle": "Future changes (notifications)",
-    "futureBody": "A future version of the app may offer push notifications (e.g. when the REM is down or back in service). In that case, a notification identifier (token) would be used to send you these alerts; the privacy policy will be updated accordingly.",
+    "notificationsTitle": "Push notifications",
+    "notificationsBody": "If you enable push notifications, the app registers a device notification token (FCM) with our server. This token is used solely to send you service alerts (e.g. when the REM is down or service resumes). You can opt out at any time from the Notifications settings page or by uninstalling the app. Tokens are deleted automatically when they become invalid (e.g. after uninstall).",
     "back": "Back to REM status"
   }
 }

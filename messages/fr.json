@@ -6,11 +6,7 @@
   "status": {
     "loadError": "Impossible de charger le statut",
     "retry": "Réessayer",
-    "yes": "OUI",
-    "no": "NON",
-    "maybe": "PEUT-ÊTRE",
     "maintenance": "MAINTENANCE",
-    "disrupted": "PERTURBÉ",
     "down": "Le REM est en panne",
     "ok": "Le REM fonctionne normalement",
     "maintenanceActive": "Le REM est en maintenance planifiée",
@@ -19,7 +15,15 @@
     "lastUpdate": "Dernière mise à jour",
     "since": "Depuis",
     "started": "Début",
-    "resumptionTime": "Reprise prévue"
+    "resumptionTime": "Reprise prévue",
+    "pageTitle": {
+      "panne": "🚨 Le REM est en panne",
+      "perturbation": "⚠️ Le REM est perturbé",
+      "maintenance": "🔧 Le REM est en maintenance",
+      "manyReports": "🔶 Signalements sur le REM",
+      "ok": "✓ Le REM fonctionne normalement",
+      "default": "Le REM est-il en panne?"
+    }
   },
   "sections": {
     "title": "Sections affectées",
@@ -157,8 +161,8 @@
     "websiteTitle": "Site web",
     "websiteBody": "Le site utilise les signalements des utilisateurs (type de problème, station éventuelle) et des alertes officielles pour afficher le statut du REM. Les signalements sont limités par adresse IP (hachée) pour éviter les abus. Pour toute question sur les données du site, utilisez la page Contact.",
     "contactLink": "Page Contact",
-    "futureTitle": "Évolutions (notifications)",
-    "futureBody": "Une future version de l'application pourrait proposer des notifications push (ex. lorsque le REM est en panne ou reprend). Dans ce cas, un identifiant de notification (token) serait utilisé pour vous envoyer ces alertes ; la politique de confidentialité sera mise à jour en conséquence.",
+    "notificationsTitle": "Notifications push",
+    "notificationsBody": "Si vous activez les notifications, l'application enregistre un identifiant de notification (token FCM) sur notre serveur. Ce token sert uniquement à vous envoyer des alertes de service (ex. lorsque le REM est en panne ou reprend). Vous pouvez vous désabonner à tout moment depuis la page Notifications ou en désinstallant l'application. Les tokens sont supprimés automatiquement lorsqu'ils deviennent invalides.",
     "back": "Retour au statut REM"
   }
 }
