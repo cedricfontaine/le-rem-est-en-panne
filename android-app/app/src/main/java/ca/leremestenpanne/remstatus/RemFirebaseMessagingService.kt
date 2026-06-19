@@ -9,10 +9,9 @@ import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.Locale
-import org.json.JSONArray
-import org.json.JSONObject
 
 class RemFirebaseMessagingService : FirebaseMessagingService() {
 
@@ -110,7 +109,6 @@ class RemFirebaseMessagingService : FirebaseMessagingService() {
             val deviceId = deviceIdHash(context)
             val json = JSONObject()
                 .put("token", token)
-                .put("preferences", JSONObject().put("stations", JSONArray()))
                 .apply { if (deviceId != null) put("deviceId", deviceId) }
                 .toString()
 
