@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendDeferredNotifications } from "@/lib/push-notifications";
+import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
+import { autoResolveStaleIncidents } from "@/lib/auto-resolve-closed-day";
+import { updateGlobalStatus } from "@/lib/global-status";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +12,27 @@ function getCronToken(request: NextRequest): string | null {
   const auth = request.headers.get("authorization");
   if (auth?.startsWith("Bearer ")) return auth.slice(7);
   return new URL(request.url).searchParams.get("token");
+}
+
+/**
+ * Resolves incidents left active past the most recent REM end-of-day closure.
+ * Piggybacks on this every-minute cron instead of running in the cacheable
+ * `GET /api/status` read path. Returns the number of incidents resolved.
+ */
+async function runAutoResolve(): Promise<number> {
+  const db = getDb();
+  const activeSnap = await db
+    .collection(COLLECTIONS.INCIDENTS)
+    .where("isActive", "==", true)
+    .get();
+
+  const resolvedIds = await autoResolveStaleIncidents(db, activeSnap.docs, new Date());
+
+  if (resolvedIds.size > 0) {
+    await updateGlobalStatus(db);
+  }
+
+  return resolvedIds.size;
 }
 
 export async function GET(request: NextRequest) {
@@ -26,11 +50,13 @@ export async function GET(request: NextRequest) {
     }
 
     const { sent, skipped } = await sendDeferredNotifications();
+    const resolved = await runAutoResolve();
 
     return NextResponse.json({
       sent,
       skipped,
-      message: `Sent ${sent} deferred notification(s), skipped ${skipped}`,
+      resolved,
+      message: `Sent ${sent} deferred notification(s), skipped ${skipped}, auto-resolved ${resolved} stale incident(s)`,
     });
   } catch (error) {
     console.error("[deferred-notifications] Error:", error);
