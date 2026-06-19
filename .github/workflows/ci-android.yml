@@ -26,6 +26,9 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
+          # android-37 is only listed in the v3 SDK repository manifest, which
+          # requires cmdline-tools 21.0+ (the runner ships 20.0 by default).
+          cmdline-tools-version: "21.0"
           packages: "tools platform-tools build-tools;37.0.0 platforms;android-37"
 
       - name: Write google-services.json
