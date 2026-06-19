@@ -15,7 +15,15 @@
     "lastUpdate": "Last update",
     "since": "Since",
     "started": "Started",
-    "resumptionTime": "Expected resumption"
+    "resumptionTime": "Expected resumption",
+    "pageTitle": {
+      "panne": "🚨 REM is down",
+      "perturbation": "⚠️ REM disrupted",
+      "maintenance": "🔧 REM under maintenance",
+      "manyReports": "🔶 REM reports",
+      "ok": "✓ REM running normally",
+      "default": "Is the REM down?"
+    }
   },
   "sections": {
     "title": "Affected sections",
