@@ -6,6 +6,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { parseFacebookPostWithGemini } from "@/lib/facebook-post-parser";
 import { extractRssItemText, mentionsREM } from "@/lib/rss-helper";
 import { maybeSendNotifications } from "@/lib/push-notifications";
+import { incrementReportsByHour } from "@/lib/reports-by-hour";
 import type { ReportType } from "@/lib/types";
 
 const USER_REPORTS_MANY_THRESHOLD = 15;
@@ -207,6 +208,7 @@ export async function GET(request: NextRequest) {
         externalId,
         messagePreview,
       });
+      await incrementReportsByHour(db, timestamp);
 
       existingIds.add(externalId);
       accepted++;
