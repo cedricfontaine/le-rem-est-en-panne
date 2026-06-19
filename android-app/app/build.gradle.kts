@@ -33,7 +33,7 @@ afterEvaluate {
 
 android {
     namespace = "ca.leremestenpanne.remstatus"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "ca.leremestenpanne.remstatus"
@@ -85,10 +85,10 @@ android {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.18.0")
+    implementation("androidx.core:core-ktx:1.19.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.constraintlayout:constraintlayout:2.2.1")
-    implementation(platform("com.google.firebase:firebase-bom:34.13.0"))
+    implementation(platform("com.google.firebase:firebase-bom:34.14.1"))
     implementation("com.google.firebase:firebase-messaging")
 }

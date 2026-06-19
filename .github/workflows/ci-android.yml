@@ -24,12 +24,68 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: "tools platform-tools build-tools;36.0.0 platforms;android-36"
+        run: |
+          # androidx.core 1.19.0 requires compileSdk 37, but platforms;android-37
+          # is only listed in the v3 SDK repository manifest, which needs
+          # cmdline-tools 21.0+. The runner ships an older cmdline-tools and the
+          # setup-android action can't fetch 21.0 by version string, so upgrade
+          # the preinstalled SDK's cmdline-tools to the latest build manually.
+          set -euo pipefail
+          cd "$ANDROID_SDK_ROOT/cmdline-tools"
+          curl -fsSL -o tools.zip \
+            https://dl.google.com/android/repository/commandlinetools-linux-15641748_latest.zip
+          unzip -q -o tools.zip
+          rm -rf latest && mv cmdline-tools latest && rm tools.zip
+          SDKMANAGER="latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "build-tools;37.0.0" "platforms;android-37.0"
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
       - name: Write google-services.json
-        run: echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 --decode > android-app/app/google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          TARGET="android-app/app/google-services.json"
+          # Dependabot (and forks) run without access to repository secrets.
+          # When the secret is unavailable, fall back to a structurally valid
+          # placeholder so the build can compile and CI can validate the change.
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "GOOGLE_SERVICES_JSON secret unavailable — writing placeholder for build verification"
+            cat > "$TARGET" <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "placeholder",
+              "storage_bucket": "placeholder.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "ca.leremestenpanne.remstatus"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  { "current_key": "placeholder_api_key" }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+          else
+            printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > "$TARGET"
+          fi
+          python3 -m json.tool "$TARGET" > /dev/null \
+            && echo "google-services.json OK ($(wc -c < "$TARGET") bytes)" \
+            || { echo "::error::google-services.json is not valid JSON"; exit 1; }
 
       - name: Build debug APK
         run: cd android-app && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
