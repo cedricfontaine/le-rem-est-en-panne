@@ -5,6 +5,7 @@
   },
   "status": {
     "loadError": "Impossible de charger le statut",
+    "refreshError": "Impossible de rafraîchir le statut",
     "retry": "Réessayer",
     "maintenance": "MAINTENANCE",
     "down": "Le REM est en panne",
