@@ -164,6 +164,17 @@ export default function StatusClient({ initialData }: Props) {
               lastUpdate={data?.status.lastUpdate || new Date()}
               resumptionTime={data?.activeIncidents[0]?.resumptionTime}
             />
+            {error && data && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between gap-3 text-sm">
+                <span className="text-amber-800">⚠ {t("status.refreshError")}</span>
+                <button
+                  onClick={fetchStatus}
+                  className="text-amber-600 hover:text-amber-800 underline font-medium shrink-0"
+                >
+                  {t("status.retry")}
+                </button>
+              </div>
+            )}
             {/* User Reports - shown right under status if >= 5 reports */}
             {data && (
               <UserReportsCount

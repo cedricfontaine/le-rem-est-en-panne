@@ -5,6 +5,7 @@
   },
   "status": {
     "loadError": "Failed to load status",
+    "refreshError": "Could not refresh status",
     "retry": "Try again",
     "maintenance": "MAINTENANCE",
     "down": "The REM is down",
