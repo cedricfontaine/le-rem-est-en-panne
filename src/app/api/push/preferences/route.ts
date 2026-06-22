@@ -16,15 +16,6 @@ function getClientIP(req: NextRequest): string {
 }
 
 // ── Validation ────────────────────────────────────────────────────────────────
-const VALID_STATION_IDS = new Set([
-  "brossard", "du-quartier", "panama", "ile-des-soeurs",
-  "gare-centrale", "mcgill", "edouard-montpetit", "canora", "mont-royal",
-  "cote-de-liesse", "montpellier", "du-ruisseau", "bois-franc", "sunnybrooke",
-  "roxboro-pierrefonds", "ile-bigras", "sainte-dorothee", "grand-moulin",
-  "deux-montagnes",
-  // A3 (West Island) — gated by opensAt at runtime
-  "des-sources", "fairview-pointe-claire", "kirkland", "anse-a-l-orme",
-]);
 
 function isStationAvailable(id: string): boolean {
   const station = getStationById(id);
@@ -63,10 +54,9 @@ function validateTimeslots(raw: unknown): NotificationTimeslot[] | null {
     if (endMinutes < MIN_START + MIN_GAP || endMinutes > MAX_END) return null;
     if (endMinutes - startMinutes < MIN_GAP) return null;
 
-    // station IDs
-    if (typeof boardingStationId !== "string" || !VALID_STATION_IDS.has(boardingStationId)) return null;
-    if (typeof alightingStationId !== "string" || !VALID_STATION_IDS.has(alightingStationId)) return null;
-    if (!isStationAvailable(boardingStationId) || !isStationAvailable(alightingStationId)) return null;
+    // station IDs — existence and open-gate check via canonical station data
+    if (typeof boardingStationId !== "string" || !isStationAvailable(boardingStationId)) return null;
+    if (typeof alightingStationId !== "string" || !isStationAvailable(alightingStationId)) return null;
 
     result.push({ days: days as number[], startMinutes, endMinutes, boardingStationId, alightingStationId });
   }
