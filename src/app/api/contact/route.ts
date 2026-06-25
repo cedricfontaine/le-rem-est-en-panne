@@ -3,19 +3,12 @@ import { createHash } from "crypto";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
+import { getClientIP } from "@/lib/request";
 
 const isRateLimited = createRateLimiter(60 * 60 * 1000, 3);
 
 function hashIP(ip: string): string {
   return createHash("sha256").update(ip).digest("hex").substring(0, 16);
-}
-
-function getClientIP(request: NextRequest): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) return forwardedFor.split(",")[0].trim();
-  const realIP = request.headers.get("x-real-ip");
-  if (realIP) return realIP;
-  return "unknown";
 }
 
 const MAX_MESSAGE_LENGTH = 2000;

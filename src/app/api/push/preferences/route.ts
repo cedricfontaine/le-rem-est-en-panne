@@ -6,14 +6,9 @@ import { getStationById, isOpen } from "@/lib/stations";
 // ── Rate limiting ─────────────────────────────────────────────────────────────
 import { createHash } from "crypto";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { getClientIP } from "@/lib/request";
 
 const isRateLimited = createRateLimiter(10 * 60 * 1000, 20);
-
-function getClientIP(req: NextRequest): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return req.headers.get("x-real-ip") ?? "unknown";
-}
 
 // ── Validation ────────────────────────────────────────────────────────────────
 
