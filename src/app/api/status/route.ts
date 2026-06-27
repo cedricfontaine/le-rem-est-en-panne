@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
+import { getClientIP } from "@/lib/request";
 import { createRateLimiter } from "@/lib/rate-limit";
 import type {
   CurrentStatus,
@@ -19,14 +20,6 @@ const isRateLimitedByKey = createRateLimiter(60 * 1000, 200);
 
 function hashIdentifier(value: string): string {
   return createHash("sha256").update(value).digest("hex").substring(0, 16);
-}
-
-function getClientIP(request: NextRequest): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) return forwardedFor.split(",")[0].trim();
-  const realIP = request.headers.get("x-real-ip");
-  if (realIP) return realIP;
-  return "unknown";
 }
 
 function getStatusAPIKey(request: NextRequest): string | null {

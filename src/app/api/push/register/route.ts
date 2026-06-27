@@ -4,15 +4,10 @@ import { createRateLimiter } from "@/lib/rate-limit";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import { activeStations } from "@/lib/stations";
+import { getClientIP } from "@/lib/request";
 
 // ── Rate limiting ─────────────────────────────────────────────────────────────
 const isRateLimited = createRateLimiter(10 * 60 * 1000, 10);
-
-function getClientIP(req: NextRequest): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return req.headers.get("x-real-ip") ?? "unknown";
-}
 
 // ── Validation ────────────────────────────────────────────────────────────────
 // FCM registration tokens are typically ~152 chars; allow up to 300 for safety.

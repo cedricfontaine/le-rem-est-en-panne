@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
+import { getClientIP } from "@/lib/request";
 import { maybeSendNotifications } from "@/lib/push-notifications";
 import { FieldValue } from "firebase-admin/firestore";
 import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
@@ -13,22 +14,6 @@ const isRateLimited = createRateLimiter(60 * 1000, 10);
 
 function hashIP(ip: string): string {
   return createHash("sha256").update(ip).digest("hex").substring(0, 16);
-}
-
-function getClientIP(request: NextRequest): string {
-  // Check various headers for the real IP
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    return forwardedFor.split(",")[0].trim();
-  }
-
-  const realIP = request.headers.get("x-real-ip");
-  if (realIP) {
-    return realIP;
-  }
-
-  // Fallback
-  return "unknown";
 }
 
 const VALID_REPORT_TYPES: ReportType[] = ["panne", "retard", "autre", "portes"];
