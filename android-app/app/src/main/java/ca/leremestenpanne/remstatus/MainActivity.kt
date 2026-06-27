@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +28,8 @@ class MainActivity : AppCompatActivity() {
         const val CHANNEL_ID = "rem_alerts"
     }
 
+    private lateinit var webView: WebView
+
     private val requestPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* no-op */ }
 
@@ -41,7 +44,7 @@ class MainActivity : AppCompatActivity() {
         requestNotificationPermission()
         RemFirebaseMessagingService.heartbeat(this)
 
-        val webView = findViewById<WebView>(R.id.webview)
+        webView = findViewById<WebView>(R.id.webview)
         val statusBarSpacer = findViewById<View>(R.id.status_bar_spacer)
         val navBarSpacer = findViewById<View>(R.id.nav_bar_spacer)
 
@@ -85,9 +88,19 @@ class MainActivity : AppCompatActivity() {
         } else ""
         settings.userAgentString = "$defaultUserAgent REM-Status-Android/1.0$deviceIdSuffix"
 
-        val baseUrl = getString(R.string.status_base_url).trim()
-        val url = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
-        webView.loadUrl(url)
+        val baseUrl = getString(R.string.status_base_url).trim().trimEnd('/')
+        val initialPath = intent.getStringExtra("path") ?: "/"
+        webView.loadUrl("$baseUrl$initialPath")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("path")?.let { navigateToPath(it) }
+    }
+
+    private fun navigateToPath(path: String) {
+        val baseUrl = getString(R.string.status_base_url).trimEnd('/')
+        webView.loadUrl("$baseUrl$path")
     }
 
     private fun createNotificationChannel() {

@@ -288,6 +288,7 @@ export async function maybeSendNotifications(
               title_en: content.title_en,
               body_en: content.body_en,
               status: newStatus,
+              path: "/",
             },
             android: {
               priority: "high",
@@ -472,6 +473,7 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
             title_en: content.title_en,
             body_en: content.body_en,
             status,
+            path: "/",
           },
           android: {
             priority: "high",

@@ -45,15 +45,17 @@ class RemFirebaseMessagingService : FirebaseMessagingService() {
         } else {
             message.data["body_en"] ?: message.notification?.body ?: ""
         }
+        val path = message.data["path"] ?: "/"
 
-        showNotification(title, body)
+        showNotification(title, body, path)
     }
 
     // ──────────────────────────────────────────────────────────────────────────
 
-    private fun showNotification(title: String, body: String) {
+    private fun showNotification(title: String, body: String, path: String = "/") {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("path", path)
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
