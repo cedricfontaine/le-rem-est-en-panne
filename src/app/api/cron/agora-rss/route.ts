@@ -7,6 +7,7 @@ import { parseFacebookPostWithGemini } from "@/lib/facebook-post-parser";
 import { extractRssItemText, mentionsREM } from "@/lib/rss-helper";
 import { maybeSendNotifications } from "@/lib/push-notifications";
 import { incrementReportsByHour } from "@/lib/reports-by-hour";
+import { maybeRunDailyRemScrape } from "@/lib/rem-status-scraper";
 import type { ReportType } from "@/lib/types";
 
 const USER_REPORTS_MANY_THRESHOLD = 15;
@@ -44,6 +45,19 @@ export async function GET(request: NextRequest) {
         `[Agora RSS] Unauthorized request - token received: ${token ? "yes" : "no"}, expected: ${expectedToken ? "yes" : "no"}`
       );
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Piggyback the once-per-day REM status scrape onto this frequent cron.
+    // Wrapped so a scrape failure never affects RSS ingestion.
+    try {
+      const scrape = await maybeRunDailyRemScrape(getDb());
+      if (scrape.ran) {
+        console.warn(
+          `[Agora RSS] Daily REM scrape ran: ${scrape.added} added, ${scrape.skipped} skipped`
+        );
+      }
+    } catch (error) {
+      console.error("[Agora RSS] Daily REM scrape failed:", error);
     }
 
     const apiKey = process.env.GEMINI_API_KEY;
