@@ -12,14 +12,14 @@ export async function updateGlobalStatus(db: Firestore): Promise<GlobalStatus> {
   const now = new Date();
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
 
-  const [activeIncidents, activeMaintenances, activeReports] = await Promise.all([
+  const [activeIncidents, activeMaintenances, activeReportsCount] = await Promise.all([
     db.collection(COLLECTIONS.INCIDENTS).where("isActive", "==", true).get(),
     db
       .collection(COLLECTIONS.MAINTENANCES)
       .where("startDate", "<=", now)
       .where("endDate", ">=", now)
       .get(),
-    db.collection(COLLECTIONS.USER_REPORTS).where("timestamp", ">=", oneHourAgo).get(),
+    db.collection(COLLECTIONS.USER_REPORTS).where("timestamp", ">=", oneHourAgo).count().get(),
   ]);
 
   // Determine global status
@@ -53,8 +53,10 @@ export async function updateGlobalStatus(db: Firestore): Promise<GlobalStatus> {
     });
   }
 
+  const reportsSize = activeReportsCount.data().count;
+
   // Override: many community reports → manyReports
-  if (globalStatus === "ok" && activeReports.size >= USER_REPORTS_MANY_THRESHOLD) {
+  if (globalStatus === "ok" && reportsSize >= USER_REPORTS_MANY_THRESHOLD) {
     globalStatus = "manyReports";
   }
 
@@ -67,7 +69,7 @@ export async function updateGlobalStatus(db: Firestore): Promise<GlobalStatus> {
       hasActiveMaintenance: !activeMaintenances.empty,
       activeIncidentsCount: activeIncidents.size,
       activeMaintenancesCount: activeMaintenances.size,
-      activeUserReports: activeReports.size,
+      activeUserReports: reportsSize,
       affectedSections: [...new Set(affectedSections)],
       lastUpdate: FieldValue.serverTimestamp(),
     },
