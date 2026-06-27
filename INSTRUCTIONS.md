@@ -505,6 +505,20 @@ Si vous obtenez une erreur 401, vérifiez:
    gcloud run services logs read rem-app --region=us-central1 --limit=20 | grep "Agora RSS"
    ```
 
+### 7. Scrape quotidien de l'état du service REM (intégré à ce job)
+
+En plus de l'ingestion RSS, ce même job déclenche **une fois par jour** un scrape de la page officielle [État du service du REM](https://rem.info/fr/se-deplacer/etat-du-service) (FR + EN). Les **interruptions de service planifiées** y sont enregistrées dans la collection `maintenances`.
+
+- Aucun job ni secret supplémentaire : le scrape est intégré au cron Agora RSS (`/api/cron/agora-rss`).
+- Le scrape ne s'exécute qu'à la première invocation de chaque nouvelle journée (heure de Montréal), via un marqueur `lastRemScrapeDate` sur `status/current`.
+- Les entrées sont dédupliquées par `externalId` (date de début + stations) et marquées `source: "rem-scrape"`, donc les maintenances créées manuellement ne sont jamais touchées.
+- Un échec du scrape n'affecte jamais l'ingestion RSS (il est isolé dans un `try/catch`).
+
+Pour suivre les résultats, rechercher les logs `[REM Scrape]` :
+```bash
+gcloud run services logs read rem-app --region=us-central1 --limit=50 | grep "REM Scrape"
+```
+
 ---
 
 ## Configuration Cloud Scheduler (Notifications différées)
