@@ -427,12 +427,15 @@ gcloud services enable cloudscheduler.googleapis.com
 AGORA_TOKEN=$(gcloud secrets versions access latest --secret=agora-rss-cron-token)
 
 # Créer le job (toutes les 5 minutes)
-# Note: Le token est passé dans l'URL comme query param pour éviter les problèmes avec les headers
+# Le token est passé via un header personnalisé. NE PAS le mettre dans l'URL :
+# Cloud Run journalise l'URI complète (query string incluse) dans Cloud Logging,
+# ce qui exposerait le token à tout détenteur de roles/logging.viewer (voir issue #130).
 gcloud scheduler jobs create http agora-rss-cron \
   --location=us-central1 \
   --schedule="*/5 * * * *" \
-  --uri="https://www.le-rem-est-en-panne.ca/api/cron/agora-rss?token=${AGORA_TOKEN}" \
+  --uri="https://www.le-rem-est-en-panne.ca/api/cron/agora-rss" \
   --http-method=GET \
+  --headers="X-Agora-RSS-Cron-Token=${AGORA_TOKEN}" \
   --time-zone="America/Montreal" \
   --description="Fetch AgoraMTL RSS feed every 5 minutes to ingest REM-related posts"
 ```
@@ -445,10 +448,12 @@ Si le job existe déjà mais avec une mauvaise configuration d'authentification:
 # Récupérer le token depuis le secret
 AGORA_TOKEN=$(gcloud secrets versions access latest --secret=agora-rss-cron-token)
 
-# Mettre à jour le job avec le token dans l'URL
+# Mettre à jour le job : URI sans query string + token dans un header.
+# Réinitialiser --uri sans le query param est ce qui retire l'ancien ?token= des logs.
 gcloud scheduler jobs update http agora-rss-cron \
   --location=us-central1 \
-  --uri="https://www.le-rem-est-en-panne.ca/api/cron/agora-rss?token=${AGORA_TOKEN}"
+  --uri="https://www.le-rem-est-en-panne.ca/api/cron/agora-rss" \
+  --update-headers="X-Agora-RSS-Cron-Token=${AGORA_TOKEN}"
 ```
 
 ### 4. Tester le job manuellement
@@ -487,8 +492,8 @@ Si vous obtenez une erreur 401, vérifiez:
    SECRET_TOKEN=$(gcloud secrets versions access latest --secret=agora-rss-cron-token)
    echo "Secret token: $SECRET_TOKEN"
    
-   # Token dans Cloud Scheduler (extrait de l'URL)
-   gcloud scheduler jobs describe agora-rss-cron --location=us-central1 --format="value(httpTarget.uri)"
+   # Token dans Cloud Scheduler (header X-Agora-RSS-Cron-Token)
+   gcloud scheduler jobs describe agora-rss-cron --location=us-central1 --format="value(httpTarget.headers)"
    ```
    Les deux doivent être identiques.
 
@@ -538,11 +543,13 @@ Redéployer en incluant `DEFERRED_NOTIF_CRON_TOKEN` dans `--set-secrets` (voir l
 ```bash
 DEFERRED_TOKEN=$(gcloud secrets versions access latest --secret=deferred-notif-cron-token)
 
+# Le token est passé via un header personnalisé (pas dans l'URL — voir issue #130).
 gcloud scheduler jobs create http deferred-notifications-cron \
   --location=us-central1 \
   --schedule="* * * * *" \
-  --uri="https://www.le-rem-est-en-panne.ca/api/cron/deferred-notifications?token=${DEFERRED_TOKEN}" \
+  --uri="https://www.le-rem-est-en-panne.ca/api/cron/deferred-notifications" \
   --http-method=GET \
+  --headers="X-Deferred-Notif-Cron-Token=${DEFERRED_TOKEN}" \
   --time-zone="America/Montreal" \
   --description="Send deferred push notifications when a user's commute timeslot starts"
 ```
@@ -554,7 +561,8 @@ DEFERRED_TOKEN=$(gcloud secrets versions access latest --secret=deferred-notif-c
 
 gcloud scheduler jobs update http deferred-notifications-cron \
   --location=us-central1 \
-  --uri="https://www.le-rem-est-en-panne.ca/api/cron/deferred-notifications?token=${DEFERRED_TOKEN}"
+  --uri="https://www.le-rem-est-en-panne.ca/api/cron/deferred-notifications" \
+  --update-headers="X-Deferred-Notif-Cron-Token=${DEFERRED_TOKEN}"
 ```
 
 ### 5. Tester manuellement
