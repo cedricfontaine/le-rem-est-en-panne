@@ -30,7 +30,7 @@ function getIngestToken(request: NextRequest): string | null {
   if (header) return header;
   const auth = request.headers.get("authorization");
   if (auth?.startsWith("Bearer ")) return auth.slice(7);
-  return new URL(request.url).searchParams.get("token");
+  return null;
 }
 
 /** Apify default webhook payload shape */
