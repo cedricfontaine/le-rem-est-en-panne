@@ -45,6 +45,12 @@ const NOTIFICATION_CONTENT: Partial<Record<GlobalStatus, NotificationContent>> =
     title_en: "🔶 Possible issue",
     body_en: "Multiple users reported an issue.",
   },
+  maintenance: {
+    title_fr: "🔧 Maintenance planifiée sur le REM",
+    body_fr: "Un arrêt planifié est en cours.",
+    title_en: "🔧 REM planned maintenance",
+    body_en: "A scheduled service stop is in progress.",
+  },
 };
 
 // ── Timeslot helpers ──────────────────────────────────────────────────────────
