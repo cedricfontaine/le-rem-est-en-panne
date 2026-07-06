@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
     try {
       const scrape = await maybeRunDailyRemScrape(getDb());
       if (scrape.ran) {
-        console.warn(
+        console.log(
           `[Agora RSS] Daily REM scrape ran: ${scrape.added} added, ${scrape.skipped} skipped`
         );
       }
@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Fetch RSS feed
-    console.warn("[Agora RSS] Fetching RSS feed from", AGORA_RSS_URL);
+    console.log("[Agora RSS] Fetching RSS feed from", AGORA_RSS_URL);
     const parser = new Parser();
     let feed;
     try {
@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
       return ageMs <= MAX_POST_AGE_MS;
     });
     
-    console.warn(
+    console.log(
       `[Agora RSS] Found ${recentItems.length} recent items (< 1h) out of ${feed.items.length} total`
     );
 
@@ -119,7 +119,7 @@ export async function GET(request: NextRequest) {
 
     // Second filter: only keep items that mention REM
     const remItems = recentItems.filter(mentionsREM);
-    console.warn(
+    console.log(
       `[Agora RSS] Found ${remItems.length} REM-related items out of ${recentItems.length} recent items`
     );
 
@@ -196,13 +196,13 @@ export async function GET(request: NextRequest) {
       }
 
       const parsed = result.value;
-      console.warn(
+      console.log(
         `[Agora RSS] Item externalId=${externalId} Gemini type=${parsed.type} stationId=${parsed.stationId ?? "null"} textPreview=${textPreview}${text.length > TEXT_PREVIEW_LEN ? "…" : ""}`
       );
 
       if (parsed.type === "skip") {
         skipped++;
-        console.warn(`[Agora RSS] Skipped (not REM train): externalId=${externalId}`);
+        console.log(`[Agora RSS] Skipped (not REM train): externalId=${externalId}`);
         continue;
       }
 

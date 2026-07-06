@@ -101,7 +101,7 @@ Given the post text below, reply with a single JSON object only: {"type": "panne
     if (!raw) return DISCARD;
 
     const rawPreview = raw.substring(0, 300).replace(/\n/g, " ");
-    console.warn("[Facebook ingest] Gemini raw response: %s", rawPreview);
+    console.log("[Facebook ingest] Gemini raw response: %s", rawPreview);
 
     const cleaned = raw.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/m, "$1").trim();
     const parsed = JSON.parse(cleaned) as { type?: string; stationId?: string | null };

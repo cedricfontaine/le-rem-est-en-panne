@@ -251,7 +251,7 @@ export async function maybeSendNotifications(
       const clearBatch = db.batch();
       pendingSnap.docs.forEach((doc) => clearBatch.delete(doc.ref));
       await clearBatch.commit();
-      console.warn(`[push] Cleared ${pendingSnap.size} pending notifications (${isResolution ? "resolution" : "new incident"})`);
+      console.log(`[push] Cleared ${pendingSnap.size} pending notifications (${isResolution ? "resolution" : "new incident"})`);
     }
 
     const totalTokensToSend = tokensByLocale.fr.length + tokensByLocale.en.length;
@@ -309,7 +309,7 @@ export async function maybeSendNotifications(
           totalSuccess += batchSuccess;
           totalFailure += batchFailure;
 
-          console.warn(
+          console.log(
             `FCM batch [${loc}] ${Math.floor(i / BATCH_SIZE) + 1}: ${batchSuccess} ok, ${batchFailure} failed (tokens ${i}–${i + batch.length - 1})`
           );
 
@@ -355,7 +355,7 @@ export async function maybeSendNotifications(
           await cleanupBatch.commit();
           removed += staleSnap.size;
         }
-        console.warn(`Removed ${removed} stale FCM tokens`);
+        console.log(`Removed ${removed} stale FCM tokens`);
       }
 
       // Persist a log entry for the admin dashboard
@@ -371,7 +371,7 @@ export async function maybeSendNotifications(
         ...(extraLogFields ?? {}),
       });
 
-      console.warn(
+      console.log(
         `Push notifications: ${totalSuccess}/${totalTokensToSend} delivered (${totalFailure} failed): ${oldStatus} → ${newStatus}`
       );
     }
@@ -393,7 +393,7 @@ export async function maybeSendNotifications(
         });
       }
       await deferBatch.commit();
-      console.warn(`[push] Queued ${deferredCandidates.length} deferred notifications (earliest slot at ${Math.min(...deferredCandidates.map((c) => c.notifyAtMinutes))} min)`);
+      console.log(`[push] Queued ${deferredCandidates.length} deferred notifications (earliest slot at ${Math.min(...deferredCandidates.map((c) => c.notifyAtMinutes))} min)`);
     }
   } catch (error) {
     // Notifications are non-critical — log but never propagate
@@ -425,7 +425,7 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
       const cancelBatch = db.batch();
       pendingSnap.docs.forEach((doc) => cancelBatch.delete(doc.ref));
       await cancelBatch.commit();
-      console.warn(`[push-deferred] Status is ok — cancelled ${pendingSnap.size} pending notification(s)`);
+      console.log(`[push-deferred] Status is ok — cancelled ${pendingSnap.size} pending notification(s)`);
       return { sent: 0, skipped: pendingSnap.size };
     }
 
@@ -511,7 +511,7 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
       ...(Object.keys(errorCounts).length > 0 && { errorCounts }),
     });
 
-    console.warn(`[push-deferred] Sent ${totalSent}/${pendingSnap.size - skipped} deferred notifications`);
+    console.log(`[push-deferred] Sent ${totalSent}/${pendingSnap.size - skipped} deferred notifications`);
     return { sent: totalSent, skipped };
   } catch (error) {
     console.error("[push-deferred] Failed:", error);
