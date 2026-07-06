@@ -1,6 +1,6 @@
 import { getDb, getApp, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { getMessaging } from "firebase-admin/messaging";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type QueryDocumentSnapshot, type DocumentData } from "firebase-admin/firestore";
 import { createHash } from "crypto";
 import type { GlobalStatus, IncidentType, NotificationTimeslot } from "@/lib/types";
 import { sections, getSectionsBetweenStations } from "@/lib/stations";
@@ -204,13 +204,10 @@ export async function maybeSendNotifications(
 
   try {
     const db = getDb();
-    const tokensSnap = await db.collection(COLLECTIONS.FCM_TOKENS).get();
-    if (tokensSnap.empty) return;
-
-    const totalTokens = tokensSnap.size;
     const isResolution = newStatus === "ok";
 
-    // Build filtered token list; also collect deferred candidates (timeslot-only)
+    // Build filtered token list; also collect deferred candidates (timeslot-only).
+    // Stream instead of .get() to avoid loading all documents into memory at once.
     const now = nowInEastern();
     const tokensByLocale: { fr: string[]; en: string[] } = { fr: [], en: [] };
     const deferredCandidates: Array<{
@@ -219,10 +216,13 @@ export async function maybeSendNotifications(
       notifyAtDay: number;
       notifyAtMinutes: number;
     }> = [];
+    let totalTokens = 0;
 
-    tokensSnap.docs.forEach((doc) => {
+    const tokenStream = db.collection(COLLECTIONS.FCM_TOKENS).stream() as unknown as AsyncIterable<QueryDocumentSnapshot<DocumentData>>;
+    for await (const doc of tokenStream) {
+      totalTokens++;
       const data = doc.data();
-      if (!data.token) return;
+      if (!data.token) continue;
 
       const timeslots: NotificationTimeslot[] = data.preferences?.timeslots ?? [];
       const preferredStations: string[] = data.preferences?.stations ?? [];
@@ -243,7 +243,7 @@ export async function maybeSendNotifications(
           tokensByLocale[locale].push(data.token as string);
         }
       }
-    });
+    }
 
     // Always clear pending notifications on any status change
     const pendingSnap = await db.collection(COLLECTIONS.PENDING_NOTIFICATIONS).get();
