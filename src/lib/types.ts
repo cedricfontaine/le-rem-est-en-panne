@@ -47,7 +47,9 @@ export interface Incident {
   timestamp: Date;
   resolvedAt: Date | null;
   isActive: boolean;
-  source: "twilio";
+  source: "twilio" | "rem-scrape";
+  /** REM's own incident id (rem-scrape source only), used for dedup across polls. */
+  externalId?: string;
   /** UUID shared by every incident in a chain of successive alerts/updates. */
   chainId?: string;
   /** Back-link to the incident this one replaced (if any). */

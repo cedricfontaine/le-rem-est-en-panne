@@ -1,0 +1,307 @@
+import { randomUUID } from "crypto";
+import { Firestore } from "firebase-admin/firestore";
+import { COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
+import { updateGlobalStatus } from "@/lib/global-status";
+import { maybeSendNotifications } from "@/lib/push-notifications";
+import { stations, sections, getSectionsBetweenStations } from "@/lib/stations";
+import type { GlobalStatus, IncidentType } from "@/lib/types";
+import { REM_STATUS_URL_FR } from "@/lib/rem-status-scraper";
+
+/**
+ * Scraper for the "Réseau" tab (#tab-service) of the official REM "État du
+ * service" page — a second, independent source of truth for live incidents
+ * (as opposed to the planned interruptions handled by rem-status-scraper.ts).
+ * Backs up the Twilio SMS webhook: if an SMS is missed or dropped, this scrape
+ * can still create the incident and trigger notifications.
+ */
+
+/** Firestore `source` tag for incidents created by this scraper. */
+export const REM_LIVE_SOURCE = "rem-scrape";
+
+export interface ScrapedLiveIncident {
+  /** REM's own incident id, from id="live-network-incident--<id>". Stable across polls. */
+  externalId: string;
+  statusClass: string;
+  label: string;
+  stations: string[];
+  details: string;
+}
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;|&rsquo;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&eacute;/g, "é")
+    .replace(/&egrave;/g, "è")
+    .replace(/&agrave;/g, "à");
+}
+
+function stripTags(html: string): string {
+  return html.replace(/<[^>]+>/g, " ");
+}
+
+function collapse(text: string): string {
+  return decodeEntities(text).replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Extracts the #tab-service panel's inner HTML, or null if the panel markup
+ * isn't found (site structure changed / unexpected page). Callers must treat
+ * null differently from an empty result: null means "scrape failed, don't
+ * touch anything"; an empty array (no alert-wrapper found within a located
+ * panel) means "service is genuinely normal, safe to resolve everything".
+ */
+function extractServicePanel(html: string): string | null {
+  const panelStart = html.indexOf('id="tab-service"');
+  if (panelStart === -1) return null;
+  const contentStart = html.indexOf(">", panelStart) + 1;
+  const after = html.indexOf(
+    'class="live-network-status__tab-content"',
+    contentStart
+  );
+  return html.slice(contentStart, after === -1 ? html.length : after);
+}
+
+/** Status-class keywords that indicate a full outage rather than a slowdown. */
+const PANNE_CLASS_KEYWORDS = ["down", "closed", "interrupted", "stopped"];
+const PANNE_LABEL_KEYWORDS = [
+  "panne",
+  "interrompu",
+  "fermé",
+  "ferme",
+  "arrêt",
+  "arret",
+  "hors service",
+];
+
+/**
+ * Classifies a live incident as panne or perturbation from REM's own status
+ * class and/or the French label. Only one status class ("service_delayed")
+ * has been observed in production so far — this defaults to "perturbation"
+ * (the same safe default used in sms-parser.ts) for anything not clearly a
+ * full outage, and may need widening once a real panne-class entry is seen.
+ */
+export function classifyLiveIncidentType(
+  statusClass: string,
+  label: string
+): IncidentType {
+  const cls = statusClass.toLowerCase();
+  const lbl = label.toLowerCase();
+  if (PANNE_CLASS_KEYWORDS.some((kw) => cls.includes(kw))) return "panne";
+  if (PANNE_LABEL_KEYWORDS.some((kw) => lbl.includes(kw))) return "panne";
+  return "perturbation";
+}
+
+/** Normalize for accent/dash-insensitive station name matching. */
+function normalizeForMatch(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/[‐-―]/g, "-") // en/em dashes → hyphen
+    .toLowerCase()
+    .trim();
+}
+
+/** Matches a scraped station name (e.g. "Fairview–Pointe-Claire") to a station id. */
+function matchStationId(name: string): string | null {
+  const normalized = normalizeForMatch(name);
+  for (const station of stations) {
+    const nameFr = normalizeForMatch(station.name.fr);
+    const nameEn = normalizeForMatch(station.name.en);
+    if (
+      normalized === nameFr ||
+      normalized === nameEn ||
+      nameFr.includes(normalized) ||
+      normalized.includes(nameFr)
+    ) {
+      return station.id;
+    }
+  }
+  return null;
+}
+
+/** Resolves affected sections from matched station ids, same fallback logic as sms-parser. */
+function sectionsForStations(stationIds: string[]): string[] {
+  if (stationIds.length >= 2) {
+    return getSectionsBetweenStations(stationIds[0], stationIds[1]);
+  }
+  if (stationIds.length === 1) {
+    return sections
+      .filter((s) => s.fromStation === stationIds[0] || s.toStation === stationIds[0])
+      .map((s) => s.id);
+  }
+  return [];
+}
+
+/**
+ * Parses the #tab-service panel into structured live incidents. Returns null
+ * if the panel wasn't found at all (see extractServicePanel), or an array
+ * (possibly empty) otherwise.
+ */
+export function parseLiveIncidents(html: string): ScrapedLiveIncident[] | null {
+  const panel = extractServicePanel(html);
+  if (panel === null) return null;
+
+  const blocks = panel.split("live-network-status__alert-wrapper").slice(1);
+  const results: ScrapedLiveIncident[] = [];
+
+  for (const block of blocks) {
+    const idMatch = block.match(/id="live-network-incident--(\d+)"/);
+    if (!idMatch) continue;
+    const externalId = idMatch[1];
+
+    const classMatch = block.match(
+      /live-network-status__alert-content\s+([a-z_]+)"/
+    );
+    const statusClass = classMatch ? classMatch[1] : "";
+
+    const labelMatch = block.match(
+      /live-network-status__header-title">([^<]*)</
+    );
+    const label = labelMatch ? collapse(labelMatch[1]) : "";
+
+    const stationsBlockMatch = block.match(
+      /live-network-status__trip-stations">([\s\S]*?)<\/div>/
+    );
+    const stationNames: string[] = [];
+    if (stationsBlockMatch) {
+      const h4Matches = stationsBlockMatch[1].matchAll(/<h4>([^<]*)<\/h4>/g);
+      for (const m of h4Matches) {
+        const name = collapse(m[1]);
+        if (name) stationNames.push(name);
+      }
+    }
+
+    const detailsBlockMatch = block.match(
+      /live-network-status__trip-details-text">([\s\S]*?)<\/div>/
+    );
+    const details = detailsBlockMatch ? collapse(stripTags(detailsBlockMatch[1])) : "";
+
+    results.push({ externalId, statusClass, label, stations: stationNames, details });
+  }
+
+  return results;
+}
+
+async function fetchPage(url: string): Promise<string> {
+  const res = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (le-rem-est-en-panne.ca bot)" },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch ${url}: HTTP ${res.status}`);
+  }
+  return res.text();
+}
+
+export async function scrapeLiveIncidents(): Promise<ScrapedLiveIncident[] | null> {
+  const html = await fetchPage(REM_STATUS_URL_FR);
+  return parseLiveIncidents(html);
+}
+
+interface SyncResult {
+  created: number;
+  resolved: number;
+  skipped: number;
+}
+
+/**
+ * Syncs live incidents scraped from rem.info into the `incidents` collection.
+ * Creates a new incident (source: "rem-scrape") for each scraped entry not
+ * already tracked, resolves any previously-scraped incident that's no longer
+ * present on the site, and — like the Twilio webhook — recomputes the global
+ * status and fires push notifications on any real transition.
+ *
+ * Returns null if the scrape failed (panel not found) so callers can log
+ * without treating it as "nothing to do".
+ */
+export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | null> {
+  const scraped = await scrapeLiveIncidents();
+  if (scraped === null) {
+    console.error("[REM Live Scrape] #tab-service panel not found — skipping sync");
+    return null;
+  }
+
+  const activeSnap = await db
+    .collection(COLLECTIONS.INCIDENTS)
+    .where("isActive", "==", true)
+    .get();
+
+  const activeScrapeByExternalId = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+  const activeStationSet = new Set<string>();
+  activeSnap.docs.forEach((doc) => {
+    const data = doc.data();
+    if (data.source === REM_LIVE_SOURCE && data.externalId) {
+      activeScrapeByExternalId.set(data.externalId, doc);
+    }
+    (data.affectedStations ?? []).forEach((s: string) => activeStationSet.add(s));
+  });
+
+  const scrapedIds = new Set(scraped.map((s) => s.externalId));
+
+  const prevStatusDoc = await db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get();
+  const prevStatus: GlobalStatus = prevStatusDoc.data()?.globalStatus ?? "ok";
+
+  const batch = db.batch();
+  let created = 0;
+  let resolved = 0;
+  let skipped = 0;
+  let lastAffectedSections: string[] = [];
+  let lastIncidentType: IncidentType | undefined;
+
+  for (const incident of scraped) {
+    if (activeScrapeByExternalId.has(incident.externalId)) continue;
+
+    const stationIds = incident.stations
+      .map(matchStationId)
+      .filter((id): id is string => id !== null);
+
+    // Avoid a duplicate parallel incident if an active incident from any
+    // source (e.g. Twilio) already reports on one of the same stations.
+    if (stationIds.some((id) => activeStationSet.has(id))) {
+      skipped++;
+      continue;
+    }
+
+    const type = classifyLiveIncidentType(incident.statusClass, incident.label);
+    const affectedSections = sectionsForStations(stationIds);
+
+    const ref = db.collection(COLLECTIONS.INCIDENTS).doc();
+    batch.set(ref, {
+      rawMessage: `${incident.label}: ${incident.details}`.trim(),
+      type,
+      affectedSections,
+      affectedStations: stationIds,
+      description: incident.details || incident.label,
+      timestamp: new Date(),
+      resolvedAt: null,
+      isActive: true,
+      source: REM_LIVE_SOURCE,
+      externalId: incident.externalId,
+      chainId: randomUUID(),
+    });
+    created++;
+    lastAffectedSections = affectedSections;
+    lastIncidentType = type;
+  }
+
+  for (const [externalId, doc] of activeScrapeByExternalId) {
+    if (scrapedIds.has(externalId)) continue;
+    batch.update(doc.ref, { isActive: false, resolvedAt: new Date() });
+    resolved++;
+    lastAffectedSections = doc.data().affectedSections ?? [];
+    lastIncidentType = doc.data().type;
+  }
+
+  if (created > 0 || resolved > 0) {
+    await batch.commit();
+    const newStatus = await updateGlobalStatus(db);
+    await maybeSendNotifications(prevStatus, newStatus, lastAffectedSections, lastIncidentType);
+  }
+
+  return { created, resolved, skipped };
+}
