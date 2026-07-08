@@ -8,6 +8,7 @@ import { extractRssItemText, mentionsREM } from "@/lib/rss-helper";
 import { maybeSendNotifications } from "@/lib/push-notifications";
 import { incrementReportsByHour } from "@/lib/reports-by-hour";
 import { maybeRunDailyRemScrape } from "@/lib/rem-status-scraper";
+import { syncRemLiveIncidents } from "@/lib/rem-live-status-scraper";
 import type { ReportType } from "@/lib/types";
 
 const USER_REPORTS_MANY_THRESHOLD = 15;
@@ -58,6 +59,21 @@ export async function GET(request: NextRequest) {
       }
     } catch (error) {
       console.error("[Agora RSS] Daily REM scrape failed:", error);
+    }
+
+    // Live incident sync (rem.info "Réseau" tab) — a second, independent
+    // source of truth alongside the Twilio SMS webhook. Runs every invocation
+    // (every 5 min), not throttled to once/day. Own try/catch so a failure
+    // never blocks RSS ingestion.
+    try {
+      const liveSync = await syncRemLiveIncidents(getDb());
+      if (liveSync && (liveSync.created > 0 || liveSync.resolved > 0)) {
+        console.warn(
+          `[Agora RSS] REM live sync: ${liveSync.created} created, ${liveSync.resolved} resolved, ${liveSync.skipped} skipped`
+        );
+      }
+    } catch (error) {
+      console.error("[Agora RSS] REM live incident sync failed:", error);
     }
 
     const apiKey = process.env.GEMINI_API_KEY;
