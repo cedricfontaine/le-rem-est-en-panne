@@ -73,7 +73,7 @@ const NOT_REPRISE_PHRASES = [
 // "Aucun arret à [station]" = trains bypass a station, service still running
 const DEVIATION_PATTERNS = [
   /aucun\s+arr[eê]t/i,
-  /pas\s+d[e']?\s+arr[eê]t/i,
+  /pas\s+d[e''']?\s*arr[eê]t/i, // d'arrêt, de arrêt — no space required after apostrophe
 ];
 
 // Pattern to detect "ensemble du reseau" (whole network)
@@ -84,9 +84,11 @@ const WHOLE_NETWORK_KEYWORDS = [
   "tout le réseau",
 ];
 
-/** Normalize string for accent-insensitive comparison (e.g. "Côte" matches "Cote") */
+/** Normalize string for accent-insensitive comparison (e.g. "Côte" matches "Cote", "Sœurs" matches "Soeurs") */
 function normalizeForMatch(s: string): string {
   return s
+    .replace(/[œŒ]/g, (c) => (c === "œ" ? "oe" : "Oe")) // ligatures not handled by NFD
+    .replace(/[æÆ]/g, (c) => (c === "æ" ? "ae" : "Ae"))
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
@@ -95,10 +97,22 @@ function normalizeForMatch(s: string): string {
 export function parseSMS(message: string): ParsedSMS {
   const lowerMessage = message.toLowerCase();
 
+  // "ARRET pour vous désabonner" contains "arret" (a PANNE_KEYWORD) but is actually
+  // an unsubscribe message. Don't let bare arret/arrêt trigger isREMAlert in that context.
+  const hasUnsubscribePhrase =
+    lowerMessage.includes("pour vous desabonner") ||
+    lowerMessage.includes("pour vous désabonner");
+  const arretOnlyInUnsubscribe =
+    hasUnsubscribePhrase &&
+    (lowerMessage.includes("arret") || lowerMessage.includes("arrêt")) &&
+    !PANNE_KEYWORDS.filter((kw) => kw !== "arret" && kw !== "arrêt").some((kw) =>
+      lowerMessage.includes(kw)
+    );
+
   // Check if this is clearly a REM alert (starts with REM: or contains incident keywords)
   const isREMAlert =
     message.trim().toUpperCase().startsWith("REM:") ||
-    PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
+    (PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) && !arretOnlyInUnsubscribe) ||
     PERTURBATION_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
     REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
     DEVIATION_PATTERNS.some((p) => p.test(message));
@@ -276,7 +290,7 @@ export function parseSMS(message: string): ParsedSMS {
   }
 
   // Extract expected resumption time, e.g. "Reprise prevue: 09h15"
-  const resumptionMatch = message.match(/reprise\s+pr[eé]vue[^:]*:?\s*(\d{1,2}h\d{2})/i);
+  const resumptionMatch = message.match(/reprise\s+pr[eé]vue[^:]*?:?\s*(\d{1,2}h\d{2})/i);
   const resumptionTime = resumptionMatch ? resumptionMatch[1] : null;
 
   return {
