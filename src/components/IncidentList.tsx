@@ -201,7 +201,7 @@ export default function IncidentList({
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden animate-slide-up">
       <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
         <h3 className="font-semibold text-gray-900">
-          {showActive ? "Incidents actifs" : t("title")}
+          {showActive ? t("activeTitle") : t("title")}
         </h3>
       </div>
       <div className="divide-y divide-gray-100">
