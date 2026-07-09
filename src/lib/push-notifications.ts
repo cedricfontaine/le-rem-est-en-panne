@@ -459,6 +459,7 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
       groups.get(key)!.docs.push(doc);
     }
 
+    const invalidTokens: string[] = [];
     const deleteBatch = db.batch();
 
     for (const [, { docs, content, locale }] of groups) {
@@ -491,10 +492,17 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
         totalSent += resp.successCount;
         totalFailed += resp.failureCount;
 
-        resp.responses.forEach((r) => {
+        resp.responses.forEach((r, idx) => {
           if (!r.success) {
             const c = r.error?.code ?? "unknown";
             errorCounts[c] = (errorCounts[c] ?? 0) + 1;
+            if (
+              c === "messaging/invalid-registration-token" ||
+              c === "messaging/registration-token-not-registered" ||
+              c === "messaging/mismatched-credential"
+            ) {
+              invalidTokens.push(batch[idx]);
+            }
           }
         });
       }
@@ -503,6 +511,23 @@ export async function sendDeferredNotifications(): Promise<{ sent: number; skipp
     }
 
     await deleteBatch.commit();
+
+    if (invalidTokens.length > 0) {
+      const FIRESTORE_IN_LIMIT = 30;
+      let removed = 0;
+      for (let j = 0; j < invalidTokens.length; j += FIRESTORE_IN_LIMIT) {
+        const chunk = invalidTokens.slice(j, j + FIRESTORE_IN_LIMIT);
+        const staleSnap = await db
+          .collection(COLLECTIONS.FCM_TOKENS)
+          .where("token", "in", chunk)
+          .get();
+        const cleanupBatch = db.batch();
+        staleSnap.docs.forEach((doc) => cleanupBatch.delete(doc.ref));
+        await cleanupBatch.commit();
+        removed += staleSnap.size;
+      }
+      console.warn(`[push-deferred] Removed ${removed} stale FCM tokens`);
+    }
 
     const first = pendingSnap.docs[0].data();
     await db.collection(COLLECTIONS.NOTIFICATION_LOGS).add({
