@@ -66,11 +66,13 @@ export async function GET(request: NextRequest) {
     // never blocks RSS ingestion.
     try {
       const liveSync = await syncRemLiveIncidents(getDb());
-      if (liveSync && (liveSync.created > 0 || liveSync.resolved > 0)) {
-        console.warn(
-          `[Agora RSS] REM live sync: ${liveSync.created} created, ${liveSync.resolved} resolved, ${liveSync.skipped} skipped`
-        );
-      }
+      // Logged every cycle (even 0/0/0) so a healthy-but-idle scraper is
+      // distinguishable in Cloud Run logs from one that silently stopped running.
+      console.warn(
+        liveSync
+          ? `[Agora RSS] REM live sync: ${liveSync.created} created, ${liveSync.resolved} resolved, ${liveSync.skipped} skipped`
+          : "[Agora RSS] REM live sync: scrape failed (panel not found)"
+      );
     } catch (error) {
       console.error("[Agora RSS] REM live incident sync failed:", error);
     }
