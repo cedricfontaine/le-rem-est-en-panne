@@ -141,31 +141,35 @@ export async function POST(request: NextRequest) {
     });
     await incrementReportsByHour(db, now);
 
-    // Update the user reports count in status
+    // Count reports and atomically detect threshold crossing via transaction
     const reportsCount = await db
       .collection(COLLECTIONS.USER_REPORTS)
       .where("timestamp", ">=", oneHourAgo)
       .count()
       .get();
+    const newCount = reportsCount.data().count;
 
-    await db
-      .collection(COLLECTIONS.STATUS)
-      .doc(STATUS_DOC_ID)
-      .set(
-        {
-          activeUserReports: reportsCount.data().count,
-          lastUpdate: FieldValue.serverTimestamp(),
-        },
+    let shouldSendManyReports = false;
+    await db.runTransaction(async (txn) => {
+      shouldSendManyReports = false;
+      const statusRef = db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID);
+      const statusDoc = await txn.get(statusRef);
+      const prevActiveReports: number = statusDoc.data()?.activeUserReports ?? 0;
+      txn.set(
+        statusRef,
+        { activeUserReports: newCount, lastUpdate: FieldValue.serverTimestamp() },
         { merge: true }
       );
+      if (
+        prevGlobalStatus === "ok" &&
+        prevActiveReports < USER_REPORTS_MANY_THRESHOLD &&
+        newCount >= USER_REPORTS_MANY_THRESHOLD
+      ) {
+        shouldSendManyReports = true;
+      }
+    });
 
-    // Send manyReports notification if we just crossed the threshold from ok
-    const newCount = reportsCount.data().count;
-    if (
-      prevGlobalStatus === "ok" &&
-      newCount >= USER_REPORTS_MANY_THRESHOLD &&
-      newCount - 1 < USER_REPORTS_MANY_THRESHOLD
-    ) {
+    if (shouldSendManyReports) {
       await maybeSendNotifications("ok", "manyReports", [], undefined, { reportCount: newCount });
     }
 
