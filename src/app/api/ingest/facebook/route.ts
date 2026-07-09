@@ -203,7 +203,7 @@ export async function POST(request: NextRequest) {
       if (ageMs > MAX_POST_AGE_MS) {
         skipped++;
         const textPreview = text.substring(0, TEXT_PREVIEW_LEN).replace(/\n/g, " ");
-        console.warn(
+        console.log(
           "[Facebook ingest] Skipped (too old): externalId=%s ageMinutes=%s textPreview=%s",
           externalId,
           Math.round(ageMs / 60000),
@@ -234,12 +234,12 @@ export async function POST(request: NextRequest) {
 
       if (result.status === "rejected") {
         skipped++;
-        console.warn("[Facebook ingest] Gemini error for externalId=%s:", externalId, result.reason);
+        console.error("[Facebook ingest] Gemini error for externalId=%s:", externalId, result.reason);
         continue;
       }
 
       const parsed = result.value;
-      console.warn(
+      console.log(
         "[Facebook ingest] Post externalId=%s Gemini type=%s stationId=%s textPreview=%s",
         externalId,
         parsed.type,
@@ -249,7 +249,7 @@ export async function POST(request: NextRequest) {
 
       if (parsed.type === "skip") {
         skipped++;
-        console.warn("[Facebook ingest] Skipped (not REM train): externalId=%s", externalId);
+        console.log("[Facebook ingest] Skipped (not REM train): externalId=%s", externalId);
         continue;
       }
 

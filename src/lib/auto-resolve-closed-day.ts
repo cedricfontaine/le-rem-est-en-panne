@@ -159,7 +159,7 @@ export async function autoResolveStaleIncidents(
   await batch.commit();
   lastAutoResolveAt = nowMs;
 
-  console.warn(
+  console.log(
     `[auto-resolve] closed ${staleDocs.length} stale incident(s) at REM cutoff ${cutoff.toISOString()}`,
   );
 

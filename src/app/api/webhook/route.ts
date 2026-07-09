@@ -81,17 +81,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.warn(`Received SMS from ${from}: ${smsBody}`);
-    console.warn(`SMS body length: ${smsBody.length}, first 100 chars: ${smsBody.substring(0, 100)}`);
+    console.log(`Received SMS from ${from}: ${smsBody}`);
+    console.log(`SMS body length: ${smsBody.length}, first 100 chars: ${smsBody.substring(0, 100)}`);
 
     // Parse the SMS
     const parsed = parseSMS(smsBody);
 
-    console.warn(`Parsed SMS type: ${parsed.type}, affected stations: ${parsed.affectedStations.length}, affected sections: ${parsed.affectedSections.length}`);
+    console.log(`Parsed SMS type: ${parsed.type}, affected stations: ${parsed.affectedStations.length}, affected sections: ${parsed.affectedSections.length}`);
 
     // Ignore subscription/administrative messages
     if (parsed.type === "ignore") {
-      console.warn("Ignoring administrative message");
+      console.log("Ignoring administrative message");
       return new NextResponse(
         '<?xml version="1.0" encoding="UTF-8"?><Response></Response>',
         {
@@ -282,7 +282,7 @@ export async function POST(request: NextRequest) {
       });
 
       if (isDuplicate) {
-        console.warn("Duplicate message detected, skipping incident creation");
+        console.log("Duplicate message detected, skipping incident creation");
         // Still update status in case other incidents changed
         await updateGlobalStatus(db);
       } else {
@@ -322,7 +322,7 @@ export async function POST(request: NextRequest) {
               // resolvedAt intentionally left untouched (null).
             });
           }
-          console.warn(
+          console.log(
             `Superseded ${predecessors.length} active incident(s) into chain ${chainId}`
           );
         } else {

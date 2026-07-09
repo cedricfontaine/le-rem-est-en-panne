@@ -311,7 +311,7 @@ export async function syncRemMaintenances(
     });
     existingIds.add(item.externalId);
     added++;
-    console.warn(
+    console.log(
       `[REM Scrape] Added maintenance externalId=${item.externalId} ` +
         `start=${item.startDate.toISOString()} title="${item.title.fr}"`
     );
