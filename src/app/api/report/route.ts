@@ -9,6 +9,7 @@ import { isAllowedOriginOrReferer } from "@/lib/allowed-origin";
 import type { ReportRequest, ReportResponse, ReportType } from "@/lib/types";
 import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
 import { incrementReportsByHour } from "@/lib/reports-by-hour";
+import { getStationById } from "@/lib/stations";
 
 const isRateLimited = createRateLimiter(60 * 1000, 10);
 
@@ -128,8 +129,10 @@ export async function POST(request: NextRequest) {
 
     const noteSanitized = body.note?.trim().slice(0, 500) || null;
 
+    const stationId = body.stationId && getStationById(body.stationId) ? body.stationId : null;
+
     await db.collection(COLLECTIONS.USER_REPORTS).add({
-      stationId: body.stationId || null,
+      stationId,
       type: body.type,
       timestamp: now,
       ipHash,
