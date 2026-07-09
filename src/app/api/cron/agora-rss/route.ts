@@ -10,8 +10,7 @@ import { incrementReportsByHour } from "@/lib/reports-by-hour";
 import { maybeRunDailyRemScrape } from "@/lib/rem-status-scraper";
 import { syncRemLiveIncidents } from "@/lib/rem-live-status-scraper";
 import type { ReportType } from "@/lib/types";
-
-const USER_REPORTS_MANY_THRESHOLD = 15;
+import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
 
 const VALID_TYPES: ReportType[] = ["panne", "retard", "autre", "portes"];
 const MAX_POST_AGE_MS = 60 * 60 * 1000; // 1 hour – only ingest posts this fresh
