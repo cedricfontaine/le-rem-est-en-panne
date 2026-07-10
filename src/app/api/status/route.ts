@@ -4,6 +4,7 @@ import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { getClientIP } from "@/lib/request";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
 import type {
   CurrentStatus,
   Incident,
@@ -237,6 +238,13 @@ export async function GET(request: NextRequest) {
       const activeMaintenance = activeMaintenances.find((m) => m.isActive);
       if (activeMaintenance) {
         lastSignificantChange = activeMaintenance.startDate;
+      }
+    } else if (rawReportsCount >= USER_REPORTS_MANY_THRESHOLD) {
+      globalStatus = "manyReports";
+      // Use the most recent report timestamp as the change anchor
+      const firstReport = reportsSnap.docs[0];
+      if (firstReport) {
+        lastSignificantChange = firstReport.data().timestamp?.toDate() ?? now;
       }
     } else {
       // Status is OK - find when it became OK
