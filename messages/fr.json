@@ -94,7 +94,14 @@
     "resolved": "Résolu",
     "ongoing": "En cours",
     "duration": "Durée",
-    "expandDetails": "Afficher les détails"
+    "expandDetails": "Afficher les détails",
+    "types": {
+      "panne": "Panne",
+      "perturbation": "Perturbation",
+      "deviation": "Déviation",
+      "reprise": "Reprise",
+      "reprise_graduelle": "Reprise graduelle"
+    }
   },
   "language": {
     "switch": "English",
