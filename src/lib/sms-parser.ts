@@ -47,6 +47,17 @@ const PERTURBATION_KEYWORDS = [
   "attente",
 ];
 
+// "Travaux planifiés" = planned/scheduled works, not an unexpected outage.
+// Wins over PANNE/PERTURBATION_KEYWORDS even when the same message also says
+// "interruption de service" — the "planifié" wording is what tells the user
+// this was expected, so it must drive the classification.
+const MAINTENANCE_KEYWORDS = [
+  "travaux planifi", // matches planifié/planifiés/planifiee (accent-insensitive prefix)
+  "maintenance planifi",
+  "arrêt planifié",
+  "arret planifie",
+];
+
 const REPRISE_KEYWORDS = [
   "service normal",  // REM uses "Service normal du REM"
   "reprise du service",
@@ -115,6 +126,7 @@ export function parseSMS(message: string): ParsedSMS {
     (PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) && !arretOnlyInUnsubscribe) ||
     PERTURBATION_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
     REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
+    MAINTENANCE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) ||
     DEVIATION_PATTERNS.some((p) => p.test(message));
 
   // Check if message contains ignore keywords
@@ -153,6 +165,8 @@ export function parseSMS(message: string): ParsedSMS {
       : "reprise";
   } else if (DEVIATION_PATTERNS.some((p) => p.test(message))) {
     type = "deviation";
+  } else if (MAINTENANCE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
+    type = "maintenance";
   } else if (PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
     // "ARRET pour vous desabonner" = unsubscribe, not an outage — don't treat "arret" as panne
     const arretInUnsubscribe =
