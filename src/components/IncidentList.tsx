@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import type { Incident, Locale } from "@/lib/types";
+import type { Incident, IncidentType, Locale } from "@/lib/types";
 import { getSectionLabel, getStationName, getLinesForSections } from "@/lib/stations";
 import { stripUnsubscribeSuffix } from "@/lib/format";
 
@@ -95,7 +95,7 @@ export function IncidentRow({
             <span className={`w-2 h-2 ${config.dot} rounded-full animate-pulse`}></span>
           )}
           <span className={`text-xs font-semibold uppercase px-2 py-0.5 rounded ${config.badge}`}>
-            {incident.type}
+            {t(`types.${incident.type}` as `types.${IncidentType}`)}
           </span>
           {affectedLines.map((line) => (
             <span
