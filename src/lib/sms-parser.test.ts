@@ -187,6 +187,29 @@ describe("parseSMS — resumptionTime extraction", () => {
   });
 });
 
+// ── Planned maintenance ───────────────────────────────────────────────────────
+
+describe("parseSMS — travaux planifiés is maintenance, not panne/perturbation", () => {
+  it("'interruption de service ... travaux planifiés' → maintenance, not panne", () => {
+    const result = parseSMS(
+      "Interruption de service sur l'ensemble du reseau. Travaux planifiés."
+    );
+    expect(result.type).toBe("maintenance");
+  });
+
+  it("'poursuite des travaux planifiés. reprise indéterminée' → maintenance, not perturbation", () => {
+    const result = parseSMS(
+      "REM: Poursuite des travaux planifiés. Reprise indéterminée. Options de transport disponibles."
+    );
+    expect(result.type).toBe("maintenance");
+  });
+
+  it("detects maintenance from 'arrêt planifié' without accents", () => {
+    const result = parseSMS("REM: Arret planifie sur la ligne A1 ce soir.");
+    expect(result.type).toBe("maintenance");
+  });
+});
+
 // ── English-locale fixture ────────────────────────────────────────────────────
 
 describe("parseSMS — English-language messages", () => {

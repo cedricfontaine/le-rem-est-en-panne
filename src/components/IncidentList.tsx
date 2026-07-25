@@ -29,6 +29,14 @@ function getTypeConfig(type: string, isActive: boolean) {
         dot: "bg-blue-500",
       };
     }
+    if (type === "maintenance") {
+      return {
+        bg: "bg-sky-50",
+        border: "border-sky-200",
+        badge: "bg-sky-100 text-sky-800",
+        dot: "bg-sky-500",
+      };
+    }
     return {
       bg: "bg-amber-50",
       border: "border-amber-200",

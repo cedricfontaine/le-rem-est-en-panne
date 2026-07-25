@@ -34,12 +34,11 @@ export default function MaintenanceAlert({ maintenances }: MaintenanceAlertProps
     (m) => m.startDate <= now && m.endDate >= now
   );
   
-  // Maintenances à venir aujourd'hui seulement
-  const endOfToday = new Date();
-  endOfToday.setHours(23, 59, 59, 999);
-  
+  // Maintenances à venir dans les prochaines 24 heures
+  const next24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
   const upcomingMaintenances = maintenances.filter(
-    (m) => m.startDate > now && m.startDate <= endOfToday
+    (m) => m.startDate > now && m.startDate <= next24h
   );
 
   return (
