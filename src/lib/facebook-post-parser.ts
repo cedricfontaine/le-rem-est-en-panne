@@ -1,8 +1,9 @@
 import { GoogleGenerativeAI, type GenerativeModel } from "@google/generative-ai";
 import type { ReportType } from "./types";
+import { activeStations } from "./stations";
 
-const REM_STATION_IDS =
-  "brossard, du-quartier, panama, ile-des-soeurs, gare-centrale, mcgill, edouard-montpetit, canora, mont-royal, cote-de-liesse, montpellier, du-ruisseau, bois-franc, sunnybrooke, roxboro-pierrefonds, ile-bigras, sainte-dorothee, grand-moulin, deux-montagnes";
+const STATION_IDS_LIST = activeStations().map((s) => s.id);
+const REM_STATION_IDS = STATION_IDS_LIST.join(", ");
 
 export type ParsedPostType = ReportType | "skip";
 
@@ -13,8 +14,6 @@ export interface ParsedPost {
 
 const VALID_TYPES: ReportType[] = ["panne", "retard", "autre", "portes"];
 const VALID_TYPES_OR_SKIP: ParsedPostType[] = [...VALID_TYPES, "skip"];
-
-const STATION_IDS_LIST = REM_STATION_IDS.split(", ");
 
 const SYSTEM_INSTRUCTION = `You are a classifier for REM (Réseau express métropolitain) in Montreal. We ONLY want first-hand USER REPORTS of train service problems. Be very strict.
 

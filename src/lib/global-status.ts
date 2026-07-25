@@ -36,6 +36,8 @@ export async function updateGlobalStatus(db: Firestore): Promise<GlobalStatus> {
       globalStatus !== "panne"
     ) {
       globalStatus = "perturbation";
+    } else if (data.type === "maintenance" && globalStatus === "ok") {
+      globalStatus = "maintenance";
     }
     if (data.affectedSections) {
       affectedSections.push(...data.affectedSections);

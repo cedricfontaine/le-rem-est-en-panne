@@ -78,20 +78,36 @@ const PANNE_LABEL_KEYWORDS = [
   "hors service",
 ];
 
+// "Travaux planifiés" = planned/scheduled works, not an unexpected outage.
+// Checked against label AND details since REM sometimes puts the "planifié"
+// qualifier in the details text rather than the short label.
+const MAINTENANCE_LABEL_KEYWORDS = [
+  "travaux planifi",
+  "maintenance planifi",
+  "arrêt planifié",
+  "arret planifie",
+];
+
 /**
- * Classifies a live incident as panne or perturbation from REM's own status
- * class and/or the French label. Only one status class ("service_delayed")
- * has been observed in production so far — this defaults to "perturbation"
- * (the same safe default used in sms-parser.ts) for anything not clearly a
- * full outage, and may need widening once a real panne-class entry is seen.
+ * Classifies a live incident as panne, perturbation, or maintenance from
+ * REM's own status class and/or the French label/details. Only one status
+ * class ("service_delayed") has been observed in production so far — this
+ * defaults to "perturbation" (the same safe default used in sms-parser.ts)
+ * for anything not clearly a full outage or planned maintenance, and may
+ * need widening once a real panne-class entry is seen.
  */
 export function classifyLiveIncidentType(
   statusClass: string,
-  label: string
+  label: string,
+  details: string = ""
 ): IncidentType {
   const cls = statusClass.toLowerCase();
   const lbl = label.toLowerCase();
+  const dtl = details.toLowerCase();
   if (PANNE_CLASS_KEYWORDS.some((kw) => cls.includes(kw))) return "panne";
+  if (MAINTENANCE_LABEL_KEYWORDS.some((kw) => lbl.includes(kw) || dtl.includes(kw))) {
+    return "maintenance";
+  }
   if (PANNE_LABEL_KEYWORDS.some((kw) => lbl.includes(kw))) return "panne";
   return "perturbation";
 }
@@ -267,7 +283,7 @@ export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | 
       continue;
     }
 
-    const type = classifyLiveIncidentType(incident.statusClass, incident.label);
+    const type = classifyLiveIncidentType(incident.statusClass, incident.label, incident.details);
     const affectedSections = sectionsForStations(stationIds);
 
     const ref = db.collection(COLLECTIONS.INCIDENTS).doc();

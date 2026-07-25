@@ -240,6 +240,7 @@ export default function AdminReportsPage() {
       perturbation: "⚠️ Perturbation",
       reprise: "✅ Reprise",
       deviation: "↩️ Déviation",
+      maintenance: "🔧 Maintenance",
     };
     return labels[type] ?? type;
   };
@@ -250,6 +251,7 @@ export default function AdminReportsPage() {
       perturbation: "bg-amber-50 border-amber-300",
       reprise: "bg-emerald-50 border-emerald-300",
       deviation: "bg-sky-50 border-sky-300",
+      maintenance: "bg-blue-50 border-blue-300",
     };
     return colors[type] ?? "bg-gray-50 border-gray-300";
   };
