@@ -146,7 +146,7 @@ export interface MonthlyStatsMonth {
   month: number;
   /** Days covered by this bucket (full month, or elapsed days for the current month). */
   daysInPeriod: number;
-  /** Days with at least one service-affecting incident (panne/perturbation/deviation). */
+  /** Days with at least one official service-affecting incident (panne/perturbation/deviation). */
   daysWithIncidents: number;
   /** Total incidents in the month (deduplicated by chain), maintenance included. */
   total: number;
@@ -156,8 +156,7 @@ export interface MonthlyStatsMonth {
     deviation: number;
     maintenance: number;
   };
-  /** Sum of (resolvedAt - timestamp) for service-affecting incidents, plus 60 min
-   * per inferred disruption hour, in minutes. */
+  /** Sum of (resolvedAt - timestamp) for official service-affecting incidents, in minutes. */
   downtimeMinutes: number;
   /** Days where community reports hit the homepage threshold without an official
    * service-affecting incident (inferred disruption, one per day max). */
@@ -173,10 +172,14 @@ export interface MonthlyStatsResponse {
     incidents: number;
     /** Inferred disruption days over the whole period. */
     inferredDisruptions: number;
+    /** Downtime from official incidents only, in minutes. */
     downtimeMinutes: number;
+    /** Inferred downtime (60 min per threshold hour), in minutes. */
+    inferredDowntimeMinutes: number;
+    /** Days without an official incident. */
     daysWithoutIncident: number;
     totalDays: number;
-    /** % of days without an incident or inferred disruption, one decimal. */
+    /** % of days without an official service-affecting incident, one decimal. */
     reliabilityPct: number;
   };
 }

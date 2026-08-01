@@ -174,7 +174,9 @@ export async function GET(request: NextRequest) {
     // Inferred down periods: hours where community reports hit the same threshold
     // as the homepage's "many reports" status, on days with no official incident.
     // One inferred disruption per day max, plus 60 min of downtime per such hour.
+    // Kept separate from the official figures so the client can toggle them.
     const inferredDaysByMonth = new Map<string, Set<number>>();
+    const inferredMinutesByMonth = new Map<string, number>();
 
     for (const doc of reportsByHourSnap.docs) {
       const count = (doc.data().count as number) || 0;
@@ -193,15 +195,15 @@ export async function GET(request: NextRequest) {
         inferredDaysByMonth.set(bucket.key, new Set());
       }
       inferredDaysByMonth.get(bucket.key)!.add(day);
-      bucket.downtimeMinutes += 60;
+      inferredMinutesByMonth.set(
+        bucket.key,
+        (inferredMinutesByMonth.get(bucket.key) ?? 0) + 60
+      );
     }
 
     for (const bucket of months) {
-      const official = officialDaysByMonth.get(bucket.key);
-      const inferred = inferredDaysByMonth.get(bucket.key);
-      const allDays = new Set([...(official ?? []), ...(inferred ?? [])]);
-      bucket.daysWithIncidents = allDays.size;
-      bucket.inferredDisruptions = inferred?.size ?? 0;
+      bucket.daysWithIncidents = officialDaysByMonth.get(bucket.key)?.size ?? 0;
+      bucket.inferredDisruptions = inferredDaysByMonth.get(bucket.key)?.size ?? 0;
       bucket.downtimeMinutes = Math.round(bucket.downtimeMinutes);
     }
 
@@ -224,6 +226,10 @@ export async function GET(request: NextRequest) {
           0
         ),
         downtimeMinutes: months.reduce((sum, m) => sum + m.downtimeMinutes, 0),
+        inferredDowntimeMinutes: months.reduce(
+          (sum, m) => sum + (inferredMinutesByMonth.get(m.key) ?? 0),
+          0
+        ),
         daysWithoutIncident: totalDays - daysWithIncidents,
         totalDays,
         reliabilityPct:

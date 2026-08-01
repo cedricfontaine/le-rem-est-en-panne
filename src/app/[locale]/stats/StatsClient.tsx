@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
 import type { MonthlyStatsMonth, MonthlyStatsResponse } from "@/lib/types";
@@ -50,20 +51,35 @@ function barHeight(value: number, max: number): string {
   return `${Math.max(0.3, (value / max) * MAX_BAR_REM)}rem`;
 }
 
-/** Incidents + inferred disruptions stacked in the bar. */
-function monthTotal(m: MonthlyStatsMonth): number {
-  return m.total + m.inferredDisruptions;
-}
-
 export default function StatsClient({ stats }: Props) {
   const t = useTranslations("stats");
   const th = useTranslations("history");
   const locale = useLocale();
   const localeTag = locale === "fr" ? "fr-CA" : "en-CA";
+  const [showInferred, setShowInferred] = useState(false);
 
-  const maxValue = stats
-    ? Math.max(1, ...stats.months.map(monthTotal))
-    : 1;
+  const totals = stats?.totals;
+  const monthCount = stats?.months.length ?? 12;
+
+  // Figures for the current view (official only, or including inferred disruptions).
+  const incidentsShown =
+    (totals?.incidents ?? 0) +
+    (showInferred ? totals?.inferredDisruptions ?? 0 : 0);
+  const daysWithoutShown =
+    (totals?.daysWithoutIncident ?? 0) -
+    (showInferred ? totals?.inferredDisruptions ?? 0 : 0);
+  const downtimeShown =
+    (totals?.downtimeMinutes ?? 0) +
+    (showInferred ? totals?.inferredDowntimeMinutes ?? 0 : 0);
+  const reliabilityShown =
+    totals && totals.totalDays > 0
+      ? Math.round((daysWithoutShown / totals.totalDays) * 1000) / 10
+      : 100;
+
+  const monthTotal = (m: MonthlyStatsMonth) =>
+    m.total + (showInferred ? m.inferredDisruptions : 0);
+
+  const maxValue = stats ? Math.max(1, ...stats.months.map(monthTotal)) : 1;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -86,6 +102,17 @@ export default function StatsClient({ stats }: Props) {
             {t("title")}
           </h1>
           <p className="text-gray-600">{t("subtitle")}</p>
+          {stats && (
+            <label className="mt-3 inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showInferred}
+                onChange={(e) => setShowInferred(e.target.checked)}
+                className="w-4 h-4 accent-emerald-600"
+              />
+              {t("showInferred")}
+            </label>
+          )}
         </div>
 
         {!stats ? (
@@ -100,21 +127,21 @@ export default function StatsClient({ stats }: Props) {
                 {t("reliabilityTitle")}
               </p>
               <p className="text-5xl font-extrabold text-rem-green my-2">
-                {stats.totals.reliabilityPct.toLocaleString(localeTag)}&nbsp;%
+                {reliabilityShown.toLocaleString(localeTag)}&nbsp;%
               </p>
               <p className="text-gray-600">
-                {t("reliabilitySub", { months: stats.months.length })}
+                {t("reliabilitySub", { months: monthCount })}
               </p>
               <div className="mt-4 h-2 bg-gray-100 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-rem-green rounded-full"
-                  style={{ width: `${stats.totals.reliabilityPct}%` }}
+                  style={{ width: `${reliabilityShown}%` }}
                 />
               </div>
               <p className="mt-2 text-sm text-gray-500">
                 {t("daysWithoutIncident", {
-                  days: stats.totals.daysWithoutIncident,
-                  total: stats.totals.totalDays,
+                  days: daysWithoutShown,
+                  total: totals!.totalDays,
                 })}
               </p>
             </div>
@@ -136,7 +163,7 @@ export default function StatsClient({ stats }: Props) {
                       {th(`types.${type}`)}
                     </span>
                   ))}
-                  {stats.totals.inferredDisruptions > 0 && (
+                  {showInferred && totals!.inferredDisruptions > 0 && (
                     <span className="flex items-center gap-1">
                       <span
                         className={`w-2.5 h-2.5 rounded-sm ${INFERRED_BAR_COLOR}`}
@@ -155,7 +182,7 @@ export default function StatsClient({ stats }: Props) {
                         key={m.key}
                         className="flex-1 min-w-0 flex flex-col justify-end"
                         title={`${label} — ${m.total} ${t("incidents")}${
-                          m.inferredDisruptions > 0
+                          showInferred && m.inferredDisruptions > 0
                             ? `, ${m.inferredDisruptions} ${t("inferredLabel")}`
                             : ""
                         }`}
@@ -178,7 +205,7 @@ export default function StatsClient({ stats }: Props) {
                               />
                             ) : null
                           )}
-                          {m.inferredDisruptions > 0 && (
+                          {showInferred && m.inferredDisruptions > 0 && (
                             <div
                               className={`w-full ${INFERRED_BAR_COLOR}`}
                               style={{
@@ -208,38 +235,33 @@ export default function StatsClient({ stats }: Props) {
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
                 <p className="text-2xl font-bold text-gray-900">
-                  {stats.totals.incidents + stats.totals.inferredDisruptions}
+                  {incidentsShown}
                 </p>
                 <p className="text-xs text-gray-500 mt-1">
                   {t("totalIncidents")}
                 </p>
                 <p className="text-[10px] text-gray-400">
-                  {t("periodSub", { months: stats.months.length })}
+                  {t("periodSub", { months: monthCount })}
                 </p>
               </div>
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
                 <p className="text-2xl font-bold text-gray-900">
                   {(
-                    Math.round(
-                      ((stats.totals.incidents +
-                        stats.totals.inferredDisruptions) /
-                        stats.months.length) *
-                        10
-                    ) / 10
+                    Math.round((incidentsShown / monthCount) * 10) / 10
                   ).toLocaleString(localeTag)}
                 </p>
                 <p className="text-xs text-gray-500 mt-1">{t("avgPerMonth")}</p>
                 <p className="text-[10px] text-gray-400">
-                  {t("periodSub", { months: stats.months.length })}
+                  {t("periodSub", { months: monthCount })}
                 </p>
               </div>
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
                 <p className="text-2xl font-bold text-gray-900">
-                  {formatDowntime(stats.totals.downtimeMinutes, localeTag)}
+                  {formatDowntime(downtimeShown, localeTag)}
                 </p>
                 <p className="text-xs text-gray-500 mt-1">{t("downtime")}</p>
                 <p className="text-[10px] text-gray-400">
-                  {t("periodSub", { months: stats.months.length })}
+                  {t("periodSub", { months: monthCount })}
                 </p>
               </div>
             </div>
