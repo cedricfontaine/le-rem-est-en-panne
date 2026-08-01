@@ -191,20 +191,23 @@ export async function POST(request: NextRequest) {
       const batch = db.batch();
       const resolvedSections = new Set<string>();
 
+      // Record the reprise event as inactive (created before the resolution loop
+      // so resolved incidents can reference it).
+      const repriseRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+
       for (const chainId of chainsToResolve) {
         const members = membersByChain.get(chainId) ?? [];
         for (const doc of members) {
           batch.update(doc.ref, {
             isActive: false,
             resolvedAt: now,
+            resolvedByIncidentId: repriseRef.id,
           });
           const sections: string[] = doc.data().affectedSections ?? [];
           sections.forEach((s) => resolvedSections.add(s));
         }
       }
 
-      // Record the reprise event as inactive.
-      const repriseRef = db.collection(COLLECTIONS.INCIDENTS).doc();
       batch.set(repriseRef, {
         rawMessage: smsBody,
         type: parsed.type,

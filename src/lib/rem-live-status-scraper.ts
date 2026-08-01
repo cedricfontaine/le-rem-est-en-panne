@@ -305,12 +305,42 @@ export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | 
     lastIncidentType = type;
   }
 
+  const resolvedDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
   for (const [externalId, doc] of activeScrapeByExternalId) {
     if (scrapedIds.has(externalId)) continue;
     batch.update(doc.ref, { isActive: false, resolvedAt: new Date() });
     resolved++;
     lastAffectedSections = doc.data().affectedSections ?? [];
     lastIncidentType = doc.data().type;
+    resolvedDocs.push(doc);
+  }
+
+  // Create a single scraping resolution event for all incidents resolved in this
+  // sync, and link every resolved doc back to it so the admin timeline can show
+  // "Résolu par" for scraper resolutions too.
+  if (resolvedDocs.length > 0) {
+    const resolverRef = db.collection(COLLECTIONS.INCIDENTS).doc();
+    const resolverSections = [
+      ...new Set(resolvedDocs.flatMap((d) => (d.data().affectedSections ?? []) as string[])),
+    ];
+    const resolverStations = [
+      ...new Set(resolvedDocs.flatMap((d) => (d.data().affectedStations ?? []) as string[])),
+    ];
+    const now = new Date();
+    batch.set(resolverRef, {
+      rawMessage: "Incident résolu (scraping)",
+      type: "reprise",
+      affectedSections: resolverSections,
+      affectedStations: resolverStations,
+      description: "Incident résolu suite à la mise à jour du site rem.info",
+      timestamp: now,
+      resolvedAt: now,
+      isActive: false,
+      source: REM_LIVE_SOURCE,
+    });
+    for (const doc of resolvedDocs) {
+      batch.update(doc.ref, { resolvedByIncidentId: resolverRef.id });
+    }
   }
 
   if (created > 0 || resolved > 0) {
