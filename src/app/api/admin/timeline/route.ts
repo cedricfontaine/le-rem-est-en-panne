@@ -27,6 +27,9 @@ export interface TimelineEvent {
   description?: string;
   affectedSections?: string[];
   isActive?: boolean;
+  source?: string;
+  resolvedAt?: string;
+  resolvedByIncidentId?: string;
   // notification fields
   oldStatus?: string;
   newStatus?: string;
@@ -75,6 +78,11 @@ export async function GET(request: Request) {
     for (const doc of incidentsSnap.docs) {
       const d = doc.data();
       const ts: Date = d.timestamp?.toDate ? d.timestamp.toDate() : new Date(d.timestamp);
+      const resolvedAt: Date | undefined = d.resolvedAt?.toDate
+        ? d.resolvedAt.toDate()
+        : d.resolvedAt
+          ? new Date(d.resolvedAt)
+          : undefined;
       events.push({
         id: `incident-${doc.id}`,
         type: "incident",
@@ -83,6 +91,9 @@ export async function GET(request: Request) {
         description: d.description as string | undefined,
         affectedSections: d.affectedSections as string[] | undefined,
         isActive: d.isActive as boolean | undefined,
+        source: d.source as string | undefined,
+        resolvedAt: resolvedAt?.toISOString(),
+        resolvedByIncidentId: d.resolvedByIncidentId as string | undefined,
       });
     }
 

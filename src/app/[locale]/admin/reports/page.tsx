@@ -68,6 +68,9 @@ interface TimelineEvent {
   description?: string;
   affectedSections?: string[];
   isActive?: boolean;
+  source?: string;
+  resolvedAt?: string;
+  resolvedByIncidentId?: string;
   oldStatus?: string;
   newStatus?: string;
   sentCount?: number;
@@ -254,6 +257,68 @@ export default function AdminReportsPage() {
       maintenance: "bg-blue-50 border-blue-300",
     };
     return colors[type] ?? "bg-gray-50 border-gray-300";
+  };
+
+  const getSourceLabel = (source?: string) => {
+    const labels: Record<string, string> = {
+      twilio: "SMS",
+      "rem-scrape": "Scraping",
+    };
+    return labels[source ?? ""];
+  };
+
+  const getSourceColor = (source?: string) => {
+    const colors: Record<string, string> = {
+      twilio: "bg-purple-100 text-purple-800",
+      "rem-scrape": "bg-orange-100 text-orange-800",
+    };
+    return colors[source ?? ""] ?? "bg-gray-100 text-gray-600";
+  };
+
+  const buildResolutionMap = (events: TimelineEvent[]) => {
+    const incidentById = new Map<string, TimelineEvent>();
+    const repriseEvents: TimelineEvent[] = [];
+    for (const ev of events) {
+      if (ev.type === "incident") {
+        incidentById.set(ev.id, ev);
+        if (ev.incidentType === "reprise" || ev.incidentType === "reprise_graduelle") {
+          repriseEvents.push(ev);
+        }
+      }
+    }
+    const resolvedBy = new Map<string, string>(); // resolved incident id -> resolver event id
+    for (const ev of events) {
+      if (ev.type !== "incident" || ev.isActive) continue;
+
+      // Explicit link stored by the webhook
+      if (ev.resolvedByIncidentId) {
+        resolvedBy.set(ev.id, `incident-${ev.resolvedByIncidentId}`);
+        continue;
+      }
+
+      // Heuristic fallback for older incidents: find the closest reprise event
+      // with overlapping sections that happened after this incident.
+      const evSections = new Set(ev.affectedSections ?? []);
+      const evResolvedAt = ev.resolvedAt ? new Date(ev.resolvedAt).getTime() : null;
+      let best: { id: string; score: number } | null = null;
+      for (const rep of repriseEvents) {
+        if (rep.timestamp <= ev.timestamp) continue;
+        const repSections = rep.affectedSections ?? [];
+        const overlap = repSections.some((s) => evSections.has(s));
+        if (!overlap) continue;
+
+        const repTime = new Date(rep.timestamp).getTime();
+        const resolvedAtDelta = evResolvedAt ? Math.abs(evResolvedAt - repTime) : Infinity;
+        const score = resolvedAtDelta !== Infinity ? resolvedAtDelta : repTime - new Date(ev.timestamp).getTime();
+        if (best === null || score < best.score) {
+          best = { id: rep.id, score };
+        }
+      }
+      if (best) {
+        resolvedBy.set(ev.id, best.id);
+      }
+    }
+    return { incidentById, resolvedBy };
   };
 
   const formatDay = (isoString: string) => {
@@ -567,6 +632,8 @@ export default function AdminReportsPage() {
             <p className="text-sm text-gray-400">Aucun événement dans les 7 derniers jours.</p>
           )}
           {timeline && timeline.length > 0 && (() => {
+            const { incidentById, resolvedBy } = buildResolutionMap(timeline);
+
             // Group events by day (oldest first = already sorted)
             const days: { key: string; label: string; events: TimelineEvent[] }[] = [];
             for (const ev of timeline) {
@@ -590,14 +657,25 @@ export default function AdminReportsPage() {
                     <div className="relative border-l-2 border-gray-200 pl-5 space-y-3">
                       {[...day.events].reverse().map((ev) => {
                         if (ev.type === "incident") {
+                          const resolverId = resolvedBy.get(ev.id);
+                          const resolver = resolverId ? incidentById.get(resolverId) : undefined;
+                          const sourceLabel = getSourceLabel(ev.source);
                           return (
                             <div
                               key={ev.id}
+                              id={ev.id}
                               className={`relative rounded-lg border px-4 py-3 text-sm ${getIncidentTypeBg(ev.incidentType ?? "")}`}
                             >
                               <span className="absolute -left-[25px] top-3.5 w-3 h-3 rounded-full bg-gray-400 border-2 border-white" />
                               <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="font-semibold">{getIncidentTypeLabel(ev.incidentType ?? "")}</span>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-semibold">{getIncidentTypeLabel(ev.incidentType ?? "")}</span>
+                                  {sourceLabel && (
+                                    <span className={`text-[10px] uppercase font-medium px-1.5 py-0.5 rounded ${getSourceColor(ev.source)}`}>
+                                      {sourceLabel}
+                                    </span>
+                                  )}
+                                </div>
                                 <span className="text-xs text-gray-500 shrink-0">{formatDate(ev.timestamp)}</span>
                               </div>
                               {ev.description && (
@@ -606,6 +684,18 @@ export default function AdminReportsPage() {
                               {ev.affectedSections && ev.affectedSections.length > 0 && (
                                 <p className="mt-1 text-xs text-gray-500">
                                   Sections: {ev.affectedSections.join(", ")}
+                                </p>
+                              )}
+                              {resolver && (
+                                <p className="mt-1.5 text-xs">
+                                  <span className="text-gray-500">Résolu par</span>{" "}
+                                  <a
+                                    href={`#${resolver.id}`}
+                                    className="inline-flex items-center gap-0.5 font-medium text-emerald-700 hover:text-emerald-800 hover:underline"
+                                  >
+                                    {getIncidentTypeLabel(resolver.incidentType ?? "")}
+                                    <span className="text-gray-400">· {formatDate(resolver.timestamp)}</span>
+                                  </a>
                                 </p>
                               )}
                             </div>

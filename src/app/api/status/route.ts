@@ -208,10 +208,24 @@ export async function GET(request: NextRequest) {
           resolvedAt: data.resolvedAt?.toDate() || null,
           isActive: data.isActive,
           source: data.source,
+          chainId: data.chainId ?? doc.id,
           resumptionTime: data.resumptionTime ?? null,
         };
       })
       .filter((i) => i.type !== "reprise")
+      // Deduplicate successive updates to the same incident chain: keep only the
+      // latest event per chain. Without this, an SMS update and its scrape/SMS
+      // predecessor both appear in the public history.
+      .reduce((acc, incident) => {
+        const existing = acc.get(incident.chainId);
+        if (!existing || incident.timestamp > existing.timestamp) {
+          acc.set(incident.chainId, incident);
+        }
+        return acc;
+      }, new Map<string, Incident>())
+      .values()
+      .toArray()
+      .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
       .slice(0, 50);
 
     // Recalculate global status based on current data

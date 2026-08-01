@@ -99,6 +99,7 @@
       "panne": "Outage",
       "perturbation": "Disruption",
       "deviation": "Detour",
+      "maintenance": "Maintenance",
       "reprise": "Resumption",
       "reprise_graduelle": "Gradual resumption"
     }
