@@ -103,6 +103,22 @@
       "reprise_graduelle": "Gradual resumption"
     }
   },
+  "stats": {
+    "title": "REM reliability",
+    "subtitle": "Incidents per month over the last 12 months, based on official REM alerts.",
+    "back": "Back to REM status",
+    "error": "Unable to load statistics.",
+    "reliabilityTitle": "Service reliability",
+    "reliabilitySub": "of days without an incident, over the last 12 months",
+    "daysWithoutIncident": "{days} days without an incident out of {total}",
+    "chartTitle": "Incidents per month",
+    "incidents": "incidents",
+    "totalIncidents": "Incidents",
+    "avgPerMonth": "Average / month",
+    "downtime": "Downtime",
+    "periodSub": "last 12 months",
+    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Planned maintenance is excluded from the reliability calculation."
+  },
   "language": {
     "switch": "Français",
     "current": "EN"
@@ -114,7 +130,8 @@
     "community": "Report a problem and check real-time status. Information is updated by the community.",
     "cta": "Make your travels easier with our real-time status for the entire Réseau express métropolitain de Montréal.",
     "contact": "Contact",
-    "privacy": "Privacy"
+    "privacy": "Privacy",
+    "stats": "Reliability"
   },
   "contact": {
     "title": "Contact",

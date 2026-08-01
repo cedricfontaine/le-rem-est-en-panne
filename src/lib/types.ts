@@ -138,6 +138,42 @@ export interface StatusResponse {
   reportsByHour?: ReportsByHourEntry[];
 }
 
+export interface MonthlyStatsMonth {
+  /** Month key "yyyy-MM" in the America/Toronto timezone. */
+  key: string;
+  year: number;
+  /** 1-12 */
+  month: number;
+  /** Days covered by this bucket (full month, or elapsed days for the current month). */
+  daysInPeriod: number;
+  /** Days with at least one service-affecting incident (panne/perturbation/deviation). */
+  daysWithIncidents: number;
+  /** Total incidents in the month (deduplicated by chain), maintenance included. */
+  total: number;
+  byType: {
+    panne: number;
+    perturbation: number;
+    deviation: number;
+    maintenance: number;
+  };
+  /** Sum of (resolvedAt - timestamp) for service-affecting incidents, in minutes. */
+  downtimeMinutes: number;
+}
+
+export interface MonthlyStatsResponse {
+  /** 12 buckets, chronological (oldest first), ending with the current month. */
+  months: MonthlyStatsMonth[];
+  totals: {
+    /** Service-affecting incidents over the whole period (maintenance excluded). */
+    incidents: number;
+    downtimeMinutes: number;
+    daysWithoutIncident: number;
+    totalDays: number;
+    /** % of days without a service-affecting incident, one decimal. */
+    reliabilityPct: number;
+  };
+}
+
 export interface NotificationTimeslot {
   days: number[];            // 0=Sun, 1=Mon, ..., 6=Sat
   startMinutes: number;      // 300–1485 (05:00–24:45)

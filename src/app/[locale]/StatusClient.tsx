@@ -241,6 +241,12 @@ export default function StatusClient({ initialData }: Props) {
               >
                 {t("footer.privacy")}
               </Link>
+              <Link
+                href={`/${locale}/stats`}
+                className="text-emerald-600 hover:text-emerald-800 font-medium"
+              >
+                {t("footer.stats")}
+              </Link>
               <a
                 href="https://rem.info"
                 target="_blank"

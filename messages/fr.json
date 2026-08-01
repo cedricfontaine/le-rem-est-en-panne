@@ -103,6 +103,22 @@
       "reprise_graduelle": "Reprise graduelle"
     }
   },
+  "stats": {
+    "title": "Fiabilité du REM",
+    "subtitle": "Incidents par mois sur les 12 derniers mois, d'après les alertes officielles du REM.",
+    "back": "Retour au statut REM",
+    "error": "Impossible de charger les statistiques.",
+    "reliabilityTitle": "Fiabilité du service",
+    "reliabilitySub": "des jours sans incident, sur les 12 derniers mois",
+    "daysWithoutIncident": "{days} jours sans incident sur {total}",
+    "chartTitle": "Incidents par mois",
+    "incidents": "incidents",
+    "totalIncidents": "Incidents",
+    "avgPerMonth": "Moyenne / mois",
+    "downtime": "Temps d'interruption",
+    "periodSub": "12 derniers mois",
+    "methodology": "Statistiques basées sur les alertes officielles du REM, regroupées par incident (les mises à jour successives sont dédupliquées). Les maintenances planifiées ne sont pas incluses dans le calcul de la fiabilité."
+  },
   "language": {
     "switch": "English",
     "current": "FR"
@@ -114,7 +130,8 @@
     "community": "Signalez un problème et consultez le statut en temps réel. Les informations sont mises à jour par la communauté.",
     "cta": "Facilitez vos déplacements avec notre statut en temps réel pour tout le Réseau express métropolitain de Montréal.",
     "contact": "Contact",
-    "privacy": "Confidentialité"
+    "privacy": "Confidentialité",
+    "stats": "Fiabilité"
   },
   "contact": {
     "title": "Contact",
