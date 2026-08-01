@@ -106,22 +106,20 @@
   },
   "stats": {
     "title": "REM reliability",
-    "subtitle": "Incidents per month over the last 12 months, based on official REM alerts.",
+    "subtitle": "Incidents per month, based on official REM alerts and community reports.",
     "back": "Back to REM status",
     "error": "Unable to load statistics.",
     "reliabilityTitle": "Service reliability",
-    "reliabilitySub": "of days without an incident, over the last 12 months",
+    "reliabilitySub": "of days without an incident, over the last {months} months",
     "daysWithoutIncident": "{days} days without an incident out of {total}",
     "chartTitle": "Incidents per month",
     "incidents": "incidents",
-    "showCommunity": "Show community reports",
-    "communityReports": "reports",
-    "communityHint": "Reports sent by users (web and social media), unverified.",
+    "inferredLabel": "Inferred (reports)",
     "totalIncidents": "Incidents",
     "avgPerMonth": "Average / month",
     "downtime": "Downtime",
-    "periodSub": "last 12 months",
-    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Planned maintenance is excluded from the reliability calculation."
+    "periodSub": "last {months} months",
+    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Days where community reports hit the homepage threshold without an official incident count as inferred disruptions (1 h of downtime per affected hour). Planned maintenance is excluded from the reliability calculation. The period starts at the first month for which data exists."
   },
   "language": {
     "switch": "Français",

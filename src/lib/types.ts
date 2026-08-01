@@ -156,25 +156,28 @@ export interface MonthlyStatsMonth {
     deviation: number;
     maintenance: number;
   };
-  /** Sum of (resolvedAt - timestamp) for service-affecting incidents, in minutes. */
+  /** Sum of (resolvedAt - timestamp) for service-affecting incidents, plus 60 min
+   * per inferred disruption hour, in minutes. */
   downtimeMinutes: number;
-  /** Community reports (web + social) in the month, from the reportsByHour aggregate. */
-  communityReports: number;
+  /** Days where community reports hit the homepage threshold without an official
+   * service-affecting incident (inferred disruption, one per day max). */
+  inferredDisruptions: number;
 }
 
 export interface MonthlyStatsResponse {
-  /** 12 buckets, chronological (oldest first), ending with the current month. */
+  /** Chronological buckets (oldest first), ending with the current month. Starts
+   * at the first month with data, at most 12 buckets. */
   months: MonthlyStatsMonth[];
   totals: {
     /** Service-affecting incidents over the whole period (maintenance excluded). */
     incidents: number;
+    /** Inferred disruption days over the whole period. */
+    inferredDisruptions: number;
     downtimeMinutes: number;
     daysWithoutIncident: number;
     totalDays: number;
-    /** % of days without a service-affecting incident, one decimal. */
+    /** % of days without an incident or inferred disruption, one decimal. */
     reliabilityPct: number;
-    /** Community reports over the whole period. */
-    communityReports: number;
   };
 }
 

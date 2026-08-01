@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
 import type { MonthlyStatsMonth, MonthlyStatsResponse } from "@/lib/types";
@@ -12,7 +11,7 @@ const BAR_COLORS = {
   maintenance: "bg-gray-400",
 } as const;
 
-const COMMUNITY_BAR_COLOR = "bg-emerald-300";
+const INFERRED_BAR_COLOR = "bg-purple-400";
 
 type ChartType = keyof typeof BAR_COLORS;
 const CHART_ORDER: ChartType[] = [
@@ -51,20 +50,19 @@ function barHeight(value: number, max: number): string {
   return `${Math.max(0.3, (value / max) * MAX_BAR_REM)}rem`;
 }
 
+/** Incidents + inferred disruptions stacked in the bar. */
+function monthTotal(m: MonthlyStatsMonth): number {
+  return m.total + m.inferredDisruptions;
+}
+
 export default function StatsClient({ stats }: Props) {
   const t = useTranslations("stats");
   const th = useTranslations("history");
   const locale = useLocale();
   const localeTag = locale === "fr" ? "fr-CA" : "en-CA";
-  const [showCommunity, setShowCommunity] = useState(false);
 
   const maxValue = stats
-    ? Math.max(
-        1,
-        ...stats.months.map((m) =>
-          showCommunity ? Math.max(m.total, m.communityReports) : m.total
-        )
-      )
+    ? Math.max(1, ...stats.months.map(monthTotal))
     : 1;
 
   return (
@@ -104,7 +102,9 @@ export default function StatsClient({ stats }: Props) {
               <p className="text-5xl font-extrabold text-rem-green my-2">
                 {stats.totals.reliabilityPct.toLocaleString(localeTag)}&nbsp;%
               </p>
-              <p className="text-gray-600">{t("reliabilitySub")}</p>
+              <p className="text-gray-600">
+                {t("reliabilitySub", { months: stats.months.length })}
+              </p>
               <div className="mt-4 h-2 bg-gray-100 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-rem-green rounded-full"
@@ -121,19 +121,10 @@ export default function StatsClient({ stats }: Props) {
 
             {/* Monthly chart */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-              <div className="bg-gray-50 px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-2 flex-wrap">
+              <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
                 <h2 className="font-semibold text-gray-900">
                   {t("chartTitle")}
                 </h2>
-                <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={showCommunity}
-                    onChange={(e) => setShowCommunity(e.target.checked)}
-                    className="w-4 h-4 accent-emerald-600"
-                  />
-                  {t("showCommunity")}
-                </label>
               </div>
               <div className="p-5">
                 <div className="flex items-center gap-x-3 gap-y-1 text-xs text-gray-600 flex-wrap mb-4">
@@ -145,12 +136,12 @@ export default function StatsClient({ stats }: Props) {
                       {th(`types.${type}`)}
                     </span>
                   ))}
-                  {showCommunity && (
+                  {stats.totals.inferredDisruptions > 0 && (
                     <span className="flex items-center gap-1">
                       <span
-                        className={`w-2.5 h-2.5 rounded-sm ${COMMUNITY_BAR_COLOR}`}
+                        className={`w-2.5 h-2.5 rounded-sm ${INFERRED_BAR_COLOR}`}
                       />
-                      {th("communityLabel")}
+                      {t("inferredLabel")}
                     </span>
                   )}
                 </div>
@@ -158,55 +149,42 @@ export default function StatsClient({ stats }: Props) {
                   {stats.months.map((m, i) => {
                     const withYear = m.month === 1 || i === 0;
                     const label = monthLabel(m, localeTag, withYear);
+                    const total = monthTotal(m);
                     return (
                       <div
                         key={m.key}
                         className="flex-1 min-w-0 flex flex-col justify-end"
                         title={`${label} — ${m.total} ${t("incidents")}${
-                          showCommunity
-                            ? `, ${m.communityReports} ${t("communityReports")}`
+                          m.inferredDisruptions > 0
+                            ? `, ${m.inferredDisruptions} ${t("inferredLabel")}`
                             : ""
                         }`}
                       >
-                        <div className="flex items-end justify-center gap-0.5">
-                          <div className="flex-1 max-w-10 flex flex-col justify-end">
-                            <div className="text-center text-xs font-medium text-gray-600 h-4 truncate">
-                              {m.total > 0 ? m.total : ""}
-                            </div>
-                            <div
-                              className="w-full flex flex-col-reverse rounded-t-md overflow-hidden"
-                              style={{ height: barHeight(m.total, maxValue) }}
-                            >
-                              {CHART_ORDER.map((type) =>
-                                m.byType[type] > 0 ? (
-                                  <div
-                                    key={type}
-                                    className={`w-full ${BAR_COLORS[type]}`}
-                                    style={{
-                                      height: `${(m.byType[type] / m.total) * 100}%`,
-                                    }}
-                                  />
-                                ) : null
-                              )}
-                            </div>
-                          </div>
-                          {showCommunity && (
-                            <div className="flex-1 max-w-10 flex flex-col justify-end">
-                              <div className="text-center text-[10px] font-medium text-emerald-700 h-4 truncate">
-                                {m.communityReports > 0
-                                  ? m.communityReports
-                                  : ""}
-                              </div>
+                        <div className="text-center text-xs font-medium text-gray-600 h-4">
+                          {total > 0 ? total : ""}
+                        </div>
+                        <div
+                          className="mx-auto w-full max-w-10 flex flex-col-reverse rounded-t-md overflow-hidden"
+                          style={{ height: barHeight(total, maxValue) }}
+                        >
+                          {CHART_ORDER.map((type) =>
+                            m.byType[type] > 0 ? (
                               <div
-                                className={`w-full rounded-t-md ${COMMUNITY_BAR_COLOR}`}
+                                key={type}
+                                className={`w-full ${BAR_COLORS[type]}`}
                                 style={{
-                                  height: barHeight(
-                                    m.communityReports,
-                                    maxValue
-                                  ),
+                                  height: `${(m.byType[type] / total) * 100}%`,
                                 }}
                               />
-                            </div>
+                            ) : null
+                          )}
+                          {m.inferredDisruptions > 0 && (
+                            <div
+                              className={`w-full ${INFERRED_BAR_COLOR}`}
+                              style={{
+                                height: `${(m.inferredDisruptions / total) * 100}%`,
+                              }}
+                            />
                           )}
                         </div>
                       </div>
@@ -223,11 +201,6 @@ export default function StatsClient({ stats }: Props) {
                     </div>
                   ))}
                 </div>
-                {showCommunity && (
-                  <p className="mt-3 text-xs text-gray-500">
-                    {t("communityHint")}
-                  </p>
-                )}
               </div>
             </div>
 
@@ -235,26 +208,39 @@ export default function StatsClient({ stats }: Props) {
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
                 <p className="text-2xl font-bold text-gray-900">
-                  {stats.totals.incidents}
+                  {stats.totals.incidents + stats.totals.inferredDisruptions}
                 </p>
                 <p className="text-xs text-gray-500 mt-1">
                   {t("totalIncidents")}
                 </p>
-                <p className="text-[10px] text-gray-400">{t("periodSub")}</p>
+                <p className="text-[10px] text-gray-400">
+                  {t("periodSub", { months: stats.months.length })}
+                </p>
               </div>
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
                 <p className="text-2xl font-bold text-gray-900">
-                  {(Math.round((stats.totals.incidents / 12) * 10) / 10).toLocaleString(localeTag)}
+                  {(
+                    Math.round(
+                      ((stats.totals.incidents +
+                        stats.totals.inferredDisruptions) /
+                        stats.months.length) *
+                        10
+                    ) / 10
+                  ).toLocaleString(localeTag)}
                 </p>
                 <p className="text-xs text-gray-500 mt-1">{t("avgPerMonth")}</p>
-                <p className="text-[10px] text-gray-400">{t("periodSub")}</p>
+                <p className="text-[10px] text-gray-400">
+                  {t("periodSub", { months: stats.months.length })}
+                </p>
               </div>
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
                 <p className="text-2xl font-bold text-gray-900">
                   {formatDowntime(stats.totals.downtimeMinutes, localeTag)}
                 </p>
                 <p className="text-xs text-gray-500 mt-1">{t("downtime")}</p>
-                <p className="text-[10px] text-gray-400">{t("periodSub")}</p>
+                <p className="text-[10px] text-gray-400">
+                  {t("periodSub", { months: stats.months.length })}
+                </p>
               </div>
             </div>
 

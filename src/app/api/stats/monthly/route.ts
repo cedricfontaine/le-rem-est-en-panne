@@ -3,6 +3,7 @@ import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { getClientIP } from "@/lib/request";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
 import type {
   Incident,
   MonthlyStatsMonth,
@@ -28,6 +29,14 @@ function torontoParts(date: Date): { year: number; month: number; day: number } 
   return { year: value("year"), month: value("month"), day: value("day") };
 }
 
+function monthKey(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+function dayKey(year: number, month: number, day: number): string {
+  return `${monthKey(year, month)}-${String(day).padStart(2, "0")}`;
+}
+
 /** Types that reflect unplanned service trouble (used for the reliability metric). */
 const SERVICE_TYPES: readonly string[] = ["panne", "perturbation", "deviation"];
 /** Types shown in the chart (maintenance included, but excluded from reliability). */
@@ -45,35 +54,20 @@ export async function GET(request: NextRequest) {
     const db = getDb();
     const now = new Date();
     const current = torontoParts(now);
+    const currentIdx = current.year * 12 + (current.month - 1);
 
-    // Build the 12 month buckets ending with the current (Toronto) month.
-    const months: MonthlyStatsMonth[] = [];
-    for (let i = 11; i >= 0; i--) {
-      const monthIndex = current.year * 12 + (current.month - 1) - i;
-      const year = Math.floor(monthIndex / 12);
-      const month = (monthIndex % 12) + 1;
-      const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-      months.push({
-        key: `${year}-${String(month).padStart(2, "0")}`,
-        year,
-        month,
-        daysInPeriod: i === 0 ? current.day : daysInMonth,
-        daysWithIncidents: 0,
-        total: 0,
-        byType: { panne: 0, perturbation: 0, deviation: 0, maintenance: 0 },
-        downtimeMinutes: 0,
-        communityReports: 0,
-      });
-    }
-    const first = months[0];
+    // Widest window: the last 12 months including the current one.
+    const widestStartIdx = currentIdx - 11;
+    const widestStartYear = Math.floor(widestStartIdx / 12);
+    const widestStartMonth = (widestStartIdx % 12) + 1;
 
     // Over-fetch by a day to cover the timezone offset at the bucket boundary;
-    // bucketing below drops anything outside the 12 windows.
+    // bucketing below drops anything outside the windows.
     const since = new Date(
-      Date.UTC(first.year, first.month - 1, 1) - 24 * 60 * 60 * 1000
+      Date.UTC(widestStartYear, widestStartMonth - 1, 1) - 24 * 60 * 60 * 1000
     );
 
-    const [snap, reportsByHourSnap] = await Promise.all([
+    const [snap, reportsByHourSnap, earliestSnap] = await Promise.all([
       db
         .collection(COLLECTIONS.INCIDENTS)
         .where("timestamp", ">=", since)
@@ -85,7 +79,42 @@ export async function GET(request: NextRequest) {
         .collection(COLLECTIONS.REPORTS_BY_HOUR)
         .where(FieldPath.documentId(), ">=", since.toISOString())
         .get(),
+      // Data only exists since the service started tracking; the displayed
+      // window is the shorter of 12 months and the months since the first record.
+      db
+        .collection(COLLECTIONS.INCIDENTS)
+        .orderBy("timestamp", "asc")
+        .limit(1)
+        .get(),
     ]);
+
+    let startIdx = widestStartIdx;
+    const earliest = earliestSnap.docs[0]?.data().timestamp?.toDate() as
+      | Date
+      | undefined;
+    if (earliest) {
+      const p = torontoParts(earliest);
+      startIdx = Math.max(startIdx, p.year * 12 + (p.month - 1));
+    }
+
+    // Build the month buckets from the window start to the current (Toronto) month.
+    const months: MonthlyStatsMonth[] = [];
+    for (let idx = startIdx; idx <= currentIdx; idx++) {
+      const year = Math.floor(idx / 12);
+      const month = (idx % 12) + 1;
+      const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      months.push({
+        key: monthKey(year, month),
+        year,
+        month,
+        daysInPeriod: idx === currentIdx ? current.day : daysInMonth,
+        daysWithIncidents: 0,
+        total: 0,
+        byType: { panne: 0, perturbation: 0, deviation: 0, maintenance: 0 },
+        downtimeMinutes: 0,
+        inferredDisruptions: 0,
+      });
+    }
 
     // Skip recovery notices, then deduplicate successive updates of the same
     // incident chain (keep the latest event), like the public history does.
@@ -113,13 +142,12 @@ export async function GET(request: NextRequest) {
     }
 
     const monthByKey = new Map(months.map((m) => [m.key, m]));
-    const daysWithByMonth = new Map<string, Set<number>>();
+    const officialDaysByMonth = new Map<string, Set<number>>();
+    const officialDayKeys = new Set<string>();
 
     for (const incident of byChain.values()) {
       const { year, month, day } = torontoParts(incident.timestamp);
-      const bucket = monthByKey.get(
-        `${year}-${String(month).padStart(2, "0")}`
-      );
+      const bucket = monthByKey.get(monthKey(year, month));
       if (!bucket || !CHART_TYPES.includes(incident.type)) continue;
 
       const type = incident.type as keyof MonthlyStatsMonth["byType"];
@@ -127,10 +155,11 @@ export async function GET(request: NextRequest) {
       bucket.total++;
 
       if (SERVICE_TYPES.includes(incident.type)) {
-        if (!daysWithByMonth.has(bucket.key)) {
-          daysWithByMonth.set(bucket.key, new Set());
+        if (!officialDaysByMonth.has(bucket.key)) {
+          officialDaysByMonth.set(bucket.key, new Set());
         }
-        daysWithByMonth.get(bucket.key)!.add(day);
+        officialDaysByMonth.get(bucket.key)!.add(day);
+        officialDayKeys.add(dayKey(year, month, day));
 
         const end = incident.resolvedAt ?? (incident.isActive ? now : null);
         if (end) {
@@ -142,20 +171,37 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Inferred down periods: hours where community reports hit the same threshold
+    // as the homepage's "many reports" status, on days with no official incident.
+    // One inferred disruption per day max, plus 60 min of downtime per such hour.
+    const inferredDaysByMonth = new Map<string, Set<number>>();
+
     for (const doc of reportsByHourSnap.docs) {
+      const count = (doc.data().count as number) || 0;
+      if (count < USER_REPORTS_MANY_THRESHOLD) continue;
+
       const hour = new Date(doc.id);
       if (isNaN(hour.getTime())) continue;
-      const { year, month } = torontoParts(hour);
-      const bucket = monthByKey.get(
-        `${year}-${String(month).padStart(2, "0")}`
-      );
-      if (bucket) {
-        bucket.communityReports += (doc.data().count as number) || 0;
+      const { year, month, day } = torontoParts(hour);
+      const bucket = monthByKey.get(monthKey(year, month));
+      if (!bucket) continue;
+
+      // Already covered by an official incident that day — don't double count.
+      if (officialDayKeys.has(dayKey(year, month, day))) continue;
+
+      if (!inferredDaysByMonth.has(bucket.key)) {
+        inferredDaysByMonth.set(bucket.key, new Set());
       }
+      inferredDaysByMonth.get(bucket.key)!.add(day);
+      bucket.downtimeMinutes += 60;
     }
 
     for (const bucket of months) {
-      bucket.daysWithIncidents = daysWithByMonth.get(bucket.key)?.size ?? 0;
+      const official = officialDaysByMonth.get(bucket.key);
+      const inferred = inferredDaysByMonth.get(bucket.key);
+      const allDays = new Set([...(official ?? []), ...(inferred ?? [])]);
+      bucket.daysWithIncidents = allDays.size;
+      bucket.inferredDisruptions = inferred?.size ?? 0;
       bucket.downtimeMinutes = Math.round(bucket.downtimeMinutes);
     }
 
@@ -173,6 +219,10 @@ export async function GET(request: NextRequest) {
             sum + m.byType.panne + m.byType.perturbation + m.byType.deviation,
           0
         ),
+        inferredDisruptions: months.reduce(
+          (sum, m) => sum + m.inferredDisruptions,
+          0
+        ),
         downtimeMinutes: months.reduce((sum, m) => sum + m.downtimeMinutes, 0),
         daysWithoutIncident: totalDays - daysWithIncidents,
         totalDays,
@@ -182,7 +232,6 @@ export async function GET(request: NextRequest) {
                 ((totalDays - daysWithIncidents) / totalDays) * 1000
               ) / 10
             : 100,
-        communityReports: months.reduce((sum, m) => sum + m.communityReports, 0),
       },
     };
 

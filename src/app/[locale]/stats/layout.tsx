@@ -6,13 +6,13 @@ type Props = {
 };
 
 const statsTitles: Record<string, string> = {
-  fr: "Fiabilité du REM — Incidents des 12 derniers mois",
-  en: "REM reliability — Incidents over the last 12 months",
+  fr: "Fiabilité du REM — Incidents par mois",
+  en: "REM reliability — Incidents per month",
 };
 
 const statsDescriptions: Record<string, string> = {
-  fr: "Visualisez la fiabilité du REM : incidents par mois, jours sans interruption et temps d'interruption sur les 12 derniers mois.",
-  en: "See REM reliability: incidents per month, days without interruption and downtime over the last 12 months.",
+  fr: "Visualisez la fiabilité du REM : incidents par mois, jours sans interruption et temps d'interruption.",
+  en: "See REM reliability: incidents per month, days without interruption and downtime.",
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
