@@ -114,6 +114,7 @@
     "chartTitle": "Incidents per month",
     "incidents": "incidents",
     "inferredLabel": "Inferred (reports)",
+    "showInferred": "Include disruptions inferred from community reports",
     "totalIncidents": "Incidents",
     "avgPerMonth": "Average / month",
     "downtime": "Downtime",
