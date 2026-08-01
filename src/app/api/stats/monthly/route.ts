@@ -3,7 +3,6 @@ import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { getClientIP } from "@/lib/request";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
 import type {
   Incident,
   MonthlyStatsMonth,
@@ -13,6 +12,10 @@ import type {
 export const dynamic = "force-dynamic";
 
 const isRateLimited = createRateLimiter(60 * 1000, 60);
+
+/** Hourly community report count above which an hour counts as a community
+ * alert — same threshold as the homepage's 7-day history display. */
+const COMMUNITY_REPORTS_HOURLY_THRESHOLD = 3;
 
 const torontoDateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Toronto",
@@ -171,16 +174,17 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Inferred down periods: hours where community reports hit the same threshold
-    // as the homepage's "many reports" status, on days with no official incident.
-    // One inferred disruption per day max, plus 60 min of downtime per such hour.
-    // Kept separate from the official figures so the client can toggle them.
+    // Inferred down periods: hours where community reports exceed the same
+    // threshold as the homepage's history display, on days with no official
+    // incident. One inferred disruption per day max, plus 60 min of downtime
+    // per such hour. Kept separate from the official figures so the client
+    // can toggle them.
     const inferredDaysByMonth = new Map<string, Set<number>>();
     const inferredMinutesByMonth = new Map<string, number>();
 
     for (const doc of reportsByHourSnap.docs) {
       const count = (doc.data().count as number) || 0;
-      if (count < USER_REPORTS_MANY_THRESHOLD) continue;
+      if (count <= COMMUNITY_REPORTS_HOURLY_THRESHOLD) continue;
 
       const hour = new Date(doc.id);
       if (isNaN(hour.getTime())) continue;

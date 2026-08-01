@@ -119,7 +119,7 @@
     "avgPerMonth": "Moyenne / mois",
     "downtime": "Temps d'interruption",
     "periodSub": "{months} derniers mois",
-    "methodology": "Statistiques basées sur les alertes officielles du REM, regroupées par incident (les mises à jour successives sont dédupliquées). Les jours où les signalements de la communauté atteignent le seuil de la page d'accueil, sans incident officiel, comptent comme perturbations inférées (1 h d'interruption par heure concernée). Les maintenances planifiées ne sont pas incluses dans le calcul de la fiabilité. La période démarre au premier mois pour lequel des données existent."
+    "methodology": "Statistiques basées sur les alertes officielles du REM, regroupées par incident (les mises à jour successives sont dédupliquées). Les jours avec plus de 3 signalements de la communauté dans la même heure (comme dans l'historique de la page d'accueil), sans incident officiel, comptent comme perturbations inférées (1 h d'interruption par heure concernée). Les maintenances planifiées ne sont pas incluses dans le calcul de la fiabilité. La période démarre au premier mois pour lequel des données existent."
   },
   "language": {
     "switch": "English",

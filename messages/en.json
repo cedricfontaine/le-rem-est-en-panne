@@ -119,7 +119,7 @@
     "avgPerMonth": "Average / month",
     "downtime": "Downtime",
     "periodSub": "last {months} months",
-    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Days where community reports hit the homepage threshold without an official incident count as inferred disruptions (1 h of downtime per affected hour). Planned maintenance is excluded from the reliability calculation. The period starts at the first month for which data exists."
+    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Days with more than 3 community reports in the same hour (as in the homepage history), without an official incident, count as inferred disruptions (1 h of downtime per affected hour). Planned maintenance is excluded from the reliability calculation. The period starts at the first month for which data exists."
   },
   "language": {
     "switch": "Français",
