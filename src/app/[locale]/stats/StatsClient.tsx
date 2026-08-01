@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
 import type { MonthlyStatsMonth, MonthlyStatsResponse } from "@/lib/types";
@@ -10,6 +11,8 @@ const BAR_COLORS = {
   deviation: "bg-rem-blue",
   maintenance: "bg-gray-400",
 } as const;
+
+const COMMUNITY_BAR_COLOR = "bg-emerald-300";
 
 type ChartType = keyof typeof BAR_COLORS;
 const CHART_ORDER: ChartType[] = [
@@ -43,14 +46,25 @@ function formatDowntime(minutes: number, localeTag: string): string {
   return `${hours.toLocaleString(localeTag)} h`;
 }
 
+function barHeight(value: number, max: number): string {
+  if (value === 0) return "0rem";
+  return `${Math.max(0.3, (value / max) * MAX_BAR_REM)}rem`;
+}
+
 export default function StatsClient({ stats }: Props) {
   const t = useTranslations("stats");
   const th = useTranslations("history");
   const locale = useLocale();
   const localeTag = locale === "fr" ? "fr-CA" : "en-CA";
+  const [showCommunity, setShowCommunity] = useState(false);
 
-  const maxTotal = stats
-    ? Math.max(1, ...stats.months.map((m) => m.total))
+  const maxValue = stats
+    ? Math.max(
+        1,
+        ...stats.months.map((m) =>
+          showCommunity ? Math.max(m.total, m.communityReports) : m.total
+        )
+      )
     : 1;
 
   return (
@@ -111,7 +125,18 @@ export default function StatsClient({ stats }: Props) {
                 <h2 className="font-semibold text-gray-900">
                   {t("chartTitle")}
                 </h2>
-                <div className="flex items-center gap-x-3 gap-y-1 text-xs text-gray-600 flex-wrap">
+                <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={showCommunity}
+                    onChange={(e) => setShowCommunity(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-600"
+                  />
+                  {t("showCommunity")}
+                </label>
+              </div>
+              <div className="p-5">
+                <div className="flex items-center gap-x-3 gap-y-1 text-xs text-gray-600 flex-wrap mb-4">
                   {CHART_ORDER.map((type) => (
                     <span key={type} className="flex items-center gap-1">
                       <span
@@ -120,40 +145,68 @@ export default function StatsClient({ stats }: Props) {
                       {th(`types.${type}`)}
                     </span>
                   ))}
+                  {showCommunity && (
+                    <span className="flex items-center gap-1">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-sm ${COMMUNITY_BAR_COLOR}`}
+                      />
+                      {th("communityLabel")}
+                    </span>
+                  )}
                 </div>
-              </div>
-              <div className="p-5">
                 <div className="flex items-end gap-1 sm:gap-2 border-b border-gray-200 pb-px">
                   {stats.months.map((m, i) => {
                     const withYear = m.month === 1 || i === 0;
                     const label = monthLabel(m, localeTag, withYear);
-                    const barHeightRem =
-                      m.total === 0
-                        ? 0
-                        : Math.max(0.3, (m.total / maxTotal) * MAX_BAR_REM);
                     return (
                       <div
                         key={m.key}
                         className="flex-1 min-w-0 flex flex-col justify-end"
-                        title={`${label} — ${m.total} ${t("incidents")}`}
+                        title={`${label} — ${m.total} ${t("incidents")}${
+                          showCommunity
+                            ? `, ${m.communityReports} ${t("communityReports")}`
+                            : ""
+                        }`}
                       >
-                        <div className="text-center text-xs font-medium text-gray-600 h-4">
-                          {m.total > 0 ? m.total : ""}
-                        </div>
-                        <div
-                          className="mx-auto w-full max-w-10 flex flex-col-reverse rounded-t-md overflow-hidden"
-                          style={{ height: `${barHeightRem}rem` }}
-                        >
-                          {CHART_ORDER.map((type) =>
-                            m.byType[type] > 0 ? (
+                        <div className="flex items-end justify-center gap-0.5">
+                          <div className="flex-1 max-w-10 flex flex-col justify-end">
+                            <div className="text-center text-xs font-medium text-gray-600 h-4 truncate">
+                              {m.total > 0 ? m.total : ""}
+                            </div>
+                            <div
+                              className="w-full flex flex-col-reverse rounded-t-md overflow-hidden"
+                              style={{ height: barHeight(m.total, maxValue) }}
+                            >
+                              {CHART_ORDER.map((type) =>
+                                m.byType[type] > 0 ? (
+                                  <div
+                                    key={type}
+                                    className={`w-full ${BAR_COLORS[type]}`}
+                                    style={{
+                                      height: `${(m.byType[type] / m.total) * 100}%`,
+                                    }}
+                                  />
+                                ) : null
+                              )}
+                            </div>
+                          </div>
+                          {showCommunity && (
+                            <div className="flex-1 max-w-10 flex flex-col justify-end">
+                              <div className="text-center text-[10px] font-medium text-emerald-700 h-4 truncate">
+                                {m.communityReports > 0
+                                  ? m.communityReports
+                                  : ""}
+                              </div>
                               <div
-                                key={type}
-                                className={`w-full ${BAR_COLORS[type]}`}
+                                className={`w-full rounded-t-md ${COMMUNITY_BAR_COLOR}`}
                                 style={{
-                                  height: `${(m.byType[type] / m.total) * 100}%`,
+                                  height: barHeight(
+                                    m.communityReports,
+                                    maxValue
+                                  ),
                                 }}
                               />
-                            ) : null
+                            </div>
                           )}
                         </div>
                       </div>
@@ -170,6 +223,11 @@ export default function StatsClient({ stats }: Props) {
                     </div>
                   ))}
                 </div>
+                {showCommunity && (
+                  <p className="mt-3 text-xs text-gray-500">
+                    {t("communityHint")}
+                  </p>
+                )}
               </div>
             </div>
 
