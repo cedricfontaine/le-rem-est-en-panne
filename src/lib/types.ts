@@ -158,6 +158,8 @@ export interface MonthlyStatsMonth {
   };
   /** Sum of (resolvedAt - timestamp) for service-affecting incidents, in minutes. */
   downtimeMinutes: number;
+  /** Community reports (web + social) in the month, from the reportsByHour aggregate. */
+  communityReports: number;
 }
 
 export interface MonthlyStatsResponse {
@@ -171,6 +173,8 @@ export interface MonthlyStatsResponse {
     totalDays: number;
     /** % of days without a service-affecting incident, one decimal. */
     reliabilityPct: number;
+    /** Community reports over the whole period. */
+    communityReports: number;
   };
 }
 

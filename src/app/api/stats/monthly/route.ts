@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { getClientIP } from "@/lib/request";
 import { createRateLimiter } from "@/lib/rate-limit";
@@ -61,6 +62,7 @@ export async function GET(request: NextRequest) {
         total: 0,
         byType: { panne: 0, perturbation: 0, deviation: 0, maintenance: 0 },
         downtimeMinutes: 0,
+        communityReports: 0,
       });
     }
     const first = months[0];
@@ -71,11 +73,19 @@ export async function GET(request: NextRequest) {
       Date.UTC(first.year, first.month - 1, 1) - 24 * 60 * 60 * 1000
     );
 
-    const snap = await db
-      .collection(COLLECTIONS.INCIDENTS)
-      .where("timestamp", ">=", since)
-      .orderBy("timestamp", "desc")
-      .get();
+    const [snap, reportsByHourSnap] = await Promise.all([
+      db
+        .collection(COLLECTIONS.INCIDENTS)
+        .where("timestamp", ">=", since)
+        .orderBy("timestamp", "desc")
+        .get(),
+      // Community reports are kept only as a per-hour aggregate (userReports
+      // docs expire after 1h); doc ids are ISO hour strings.
+      db
+        .collection(COLLECTIONS.REPORTS_BY_HOUR)
+        .where(FieldPath.documentId(), ">=", since.toISOString())
+        .get(),
+    ]);
 
     // Skip recovery notices, then deduplicate successive updates of the same
     // incident chain (keep the latest event), like the public history does.
@@ -132,6 +142,18 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    for (const doc of reportsByHourSnap.docs) {
+      const hour = new Date(doc.id);
+      if (isNaN(hour.getTime())) continue;
+      const { year, month } = torontoParts(hour);
+      const bucket = monthByKey.get(
+        `${year}-${String(month).padStart(2, "0")}`
+      );
+      if (bucket) {
+        bucket.communityReports += (doc.data().count as number) || 0;
+      }
+    }
+
     for (const bucket of months) {
       bucket.daysWithIncidents = daysWithByMonth.get(bucket.key)?.size ?? 0;
       bucket.downtimeMinutes = Math.round(bucket.downtimeMinutes);
@@ -160,6 +182,7 @@ export async function GET(request: NextRequest) {
                 ((totalDays - daysWithIncidents) / totalDays) * 1000
               ) / 10
             : 100,
+        communityReports: months.reduce((sum, m) => sum + m.communityReports, 0),
       },
     };
 
