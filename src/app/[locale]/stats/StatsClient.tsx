@@ -58,6 +58,9 @@ const RANGE_DAYS: Record<StatsRange, number> = { "30": 30, "90": 90, "365": 365 
 /** Max bar height in rem (full container is taller to leave room for counts). */
 const MAX_BAR_REM = 9;
 
+/** Official availability target announced by CDPQ Infra (communiqué, nov. 2024). */
+const TARGET_AVAILABILITY_PCT = 99;
+
 interface Props {
   stats: MonthlyStatsResponse | null;
 }
@@ -101,6 +104,14 @@ function availabilityColor(pct: number): string {
   if (pct >= 99) return "text-rem-green";
   if (pct >= 95) return "text-rem-orange";
   return "text-rem-red";
+}
+
+/** Signed percentage-point delta, e.g. "+1,2" / "-0,4". */
+function formatDelta(points: number, localeTag: string): string {
+  const abs = Math.abs(points).toLocaleString(localeTag, {
+    maximumFractionDigits: 1,
+  });
+  return `${points >= 0 ? "+" : "-"}${abs}`;
 }
 
 function FilterGroup<T extends string>({
@@ -230,6 +241,18 @@ export default function StatsClient({ stats: initialStats }: Props) {
     return Math.max(0, available - downtime) / 60;
   };
 
+  // Trend: availability of the current month vs the previous one, in
+  // percentage points (follows the inferred-disruptions toggle).
+  const trend = (() => {
+    if (!stats || stats.months.length < 2) return null;
+    const curr = stats.months[stats.months.length - 1];
+    const prev = stats.months[stats.months.length - 2];
+    return {
+      points: monthAvailability(curr) - monthAvailability(prev),
+      monthLabel: monthLabel(prev, localeTag, true),
+    };
+  })();
+
   const maxValue = stats ? Math.max(1, ...stats.months.map(monthTotal)) : 1;
 
   // Type breakdown for the donut (sums over the filtered months).
@@ -326,12 +349,42 @@ export default function StatsClient({ stats: initialStats }: Props) {
                 &nbsp;%
               </p>
               <p className="text-gray-600">{t("availabilitySub")}</p>
-              <div className="mt-4 h-2 bg-gray-100 rounded-full overflow-hidden">
+              <div className="relative mt-4 h-2 bg-gray-100 rounded-full">
                 <div
                   className="h-full bg-rem-green rounded-full"
                   style={{ width: `${availabilityShown}%` }}
                 />
+                <div
+                  className="absolute -inset-y-0.5 w-0.5 bg-gray-500 rounded-full"
+                  style={{ left: `${TARGET_AVAILABILITY_PCT}%` }}
+                  title={t("targetLabel", { target: TARGET_AVAILABILITY_PCT })}
+                />
               </div>
+              <p className="mt-2 text-xs text-gray-500">
+                {t("targetLabel", { target: TARGET_AVAILABILITY_PCT })}{" "}
+                <span
+                  className={`font-semibold ${
+                    availabilityShown >= TARGET_AVAILABILITY_PCT
+                      ? "text-rem-green"
+                      : "text-rem-red"
+                  }`}
+                >
+                  ({formatDelta(availabilityShown - TARGET_AVAILABILITY_PCT, localeTag)}&nbsp;pt)
+                </span>
+              </p>
+              {trend && (
+                <p
+                  className={`mt-1 text-xs font-medium ${
+                    trend.points >= 0 ? "text-rem-green" : "text-rem-red"
+                  }`}
+                >
+                  {trend.points >= 0 ? "▲" : "▼"}{" "}
+                  {t("trendVsLastMonth", {
+                    delta: formatDelta(trend.points, localeTag),
+                    month: trend.monthLabel,
+                  })}
+                </p>
+              )}
               <p className="mt-2 text-sm text-gray-500">
                 {t("effectiveHours", {
                   effective: effectiveHours.toLocaleString(localeTag, {
