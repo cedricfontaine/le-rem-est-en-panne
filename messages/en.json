@@ -121,6 +121,7 @@
     "range30": "30 days",
     "range90": "3 months",
     "range365": "1 year",
+    "rangeNotEnoughData": "Not enough data for this period yet",
     "slotLabel": "Time slot",
     "slotAll": "All",
     "slotPeak": "Rush hour",

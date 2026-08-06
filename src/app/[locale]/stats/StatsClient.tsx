@@ -53,6 +53,8 @@ const CHART_ORDER: ChartType[] = [
   "maintenance",
 ];
 
+const RANGE_DAYS: Record<StatsRange, number> = { "30": 30, "90": 90, "365": 365 };
+
 /** Max bar height in rem (full container is taller to leave room for counts). */
 const MAX_BAR_REM = 9;
 
@@ -97,21 +99,26 @@ function FilterGroup<T extends string>({
   options,
   value,
   onChange,
+  disabledTitle,
 }: {
   label: string;
-  options: [T, string][];
+  /** [value, label, disabled?] — disabled options are shown greyed out. */
+  options: [T, string, boolean?][];
   value: T;
   onChange: (_value: T) => void;
+  disabledTitle?: string;
 }) {
   return (
     <div className="flex items-center gap-2">
       <span className="text-xs font-medium text-gray-500">{label}</span>
       <div className="inline-flex bg-gray-100 rounded-lg p-0.5">
-        {options.map(([optionValue, optionLabel]) => (
+        {options.map(([optionValue, optionLabel, disabled]) => (
           <button
             key={optionValue}
             onClick={() => onChange(optionValue)}
-            className={`px-3 py-1 text-xs rounded-md transition-colors ${
+            disabled={disabled}
+            title={disabled ? disabledTitle : undefined}
+            className={`px-3 py-1 text-xs rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               value === optionValue
                 ? "bg-white shadow-sm font-semibold text-gray-900"
                 : "text-gray-500 hover:text-gray-800"
@@ -131,14 +138,14 @@ export default function StatsClient({ stats: initialStats }: Props) {
   const locale = useLocale();
   const localeTag = locale === "fr" ? "fr-CA" : "en-CA";
   const [showInferred, setShowInferred] = useState(false);
-  const [range, setRange] = useState<StatsRange>("365");
+  const [range, setRange] = useState<StatsRange>(initialStats?.range ?? "365");
   const [slot, setSlot] = useState<StatsSlot>("all");
   const [stats, setStats] = useState(initialStats);
   const [loading, setLoading] = useState(false);
 
   // Refetch when a filter leaves the default view (the SSR payload covers it).
   useEffect(() => {
-    if (range === "365" && slot === "all") {
+    if (range === (initialStats?.range ?? "365") && slot === "all") {
       setStats(initialStats);
       return;
     }
@@ -161,6 +168,24 @@ export default function StatsClient({ stats: initialStats }: Props) {
   }, [range, slot, initialStats]);
 
   const totals = stats?.totals;
+
+  // A range is selectable only once data covers its full window (data starts
+  // at stats.dataStart); wider ranges are shown greyed out until then.
+  const rangeEnabled = (r: StatsRange): boolean => {
+    if (!initialStats?.dataStart) return true;
+    const todayKey = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Toronto",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const threshold = new Date(
+      Date.parse(`${todayKey}T12:00:00Z`) - (RANGE_DAYS[r] - 1) * 86400000
+    )
+      .toISOString()
+      .slice(0, 10);
+    return initialStats.dataStart <= threshold;
+  };
 
   // Figures for the current view (official only, or including inferred disruptions).
   const inferredMin = showInferred ? totals?.inferredDowntimeMinutes ?? 0 : 0;
@@ -240,12 +265,13 @@ export default function StatsClient({ stats: initialStats }: Props) {
             <FilterGroup<StatsRange>
               label={t("rangeLabel")}
               options={[
-                ["30", t("range30")],
-                ["90", t("range90")],
-                ["365", t("range365")],
+                ["30", t("range30"), !rangeEnabled("30")],
+                ["90", t("range90"), !rangeEnabled("90")],
+                ["365", t("range365"), !rangeEnabled("365")],
               ]}
               value={range}
               onChange={setRange}
+              disabledTitle={t("rangeNotEnoughData")}
             />
             <FilterGroup<StatsSlot>
               label={t("slotLabel")}

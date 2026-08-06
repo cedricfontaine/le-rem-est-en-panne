@@ -121,6 +121,7 @@
     "range30": "30 jours",
     "range90": "3 mois",
     "range365": "1 an",
+    "rangeNotEnoughData": "Pas encore assez de données pour cette période",
     "slotLabel": "Tranche horaire",
     "slotAll": "Toutes",
     "slotPeak": "Pointe",

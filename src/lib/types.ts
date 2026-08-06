@@ -225,6 +225,8 @@ export interface MonthlyStatsResponse {
   /** Applied filters (echoed). */
   range: StatsRange;
   slot: StatsSlot;
+  /** First day with data (yyyy-mm-dd, Toronto). */
+  dataStart: string;
 }
 
 export interface NotificationTimeslot {

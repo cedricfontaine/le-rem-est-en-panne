@@ -539,9 +539,10 @@ export async function GET(request: NextRequest) {
     const params = request.nextUrl.searchParams;
     const rangeParam = params.get("range") as StatsRange | null;
     const slotParam = params.get("slot") as StatsSlot | null;
-    const range: StatsRange = VALID_RANGES.includes(rangeParam!)
+    const requestedRange = VALID_RANGES.includes(rangeParam!)
       ? rangeParam!
-      : "365";
+      : null;
+    let range: StatsRange = requestedRange ?? "365";
     const slot: StatsSlot = VALID_SLOTS.includes(slotParam!) ? slotParam! : "all";
 
     const db = getDb();
@@ -559,10 +560,20 @@ export async function GET(request: NextRequest) {
     const earliest = earliestSnap.docs[0]?.data().timestamp?.toDate() as
       | Date
       | undefined;
-    let dataStartKey = shiftDayKey(todayKey, -364);
+    // First day with data (unclamped); used to know which ranges are covered.
+    let earliestDayKey = shiftDayKey(todayKey, -364);
     if (earliest) {
       const p = torontoParts(earliest);
-      dataStartKey = [dataStartKey, dayKey(p.year, p.month, p.day)].sort()[1];
+      earliestDayKey = dayKey(p.year, p.month, p.day);
+    }
+    const dataStartKey = [earliestDayKey, shiftDayKey(todayKey, -364)].sort()[1];
+
+    // Without an explicit range, pick the widest one fully covered by data so
+    // the default view matches an enabled filter on the client.
+    if (!requestedRange) {
+      const covers = (r: StatsRange) =>
+        earliestDayKey <= shiftDayKey(todayKey, -(RANGE_DAYS[r] - 1));
+      range = covers("365") ? "365" : covers("90") ? "90" : "30";
     }
 
     const rangeStartKey = [
@@ -753,6 +764,7 @@ export async function GET(request: NextRequest) {
       byCause,
       range,
       slot,
+      dataStart: earliestDayKey,
     };
 
     return NextResponse.json(response, {
