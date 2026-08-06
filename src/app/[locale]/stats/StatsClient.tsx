@@ -58,6 +58,9 @@ const RANGE_DAYS: Record<StatsRange, number> = { "30": 30, "90": 90, "365": 365 
 /** Max bar height in rem (full container is taller to leave room for counts). */
 const MAX_BAR_REM = 9;
 
+/** Official availability target announced by CDPQ Infra (communiqué, nov. 2024). */
+const TARGET_AVAILABILITY_PCT = 99;
+
 interface Props {
   stats: MonthlyStatsResponse | null;
 }
@@ -88,10 +91,27 @@ function barHeight(value: number, max: number): string {
   return `${Math.max(0.3, (value / max) * MAX_BAR_REM)}rem`;
 }
 
+function outageDateLabel(iso: string, localeTag: string): string {
+  return new Intl.DateTimeFormat(localeTag, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "America/Toronto",
+  }).format(new Date(iso));
+}
+
 function availabilityColor(pct: number): string {
   if (pct >= 99) return "text-rem-green";
   if (pct >= 95) return "text-rem-orange";
   return "text-rem-red";
+}
+
+/** Signed percentage-point delta, e.g. "+1,2" / "-0,4". */
+function formatDelta(points: number, localeTag: string): string {
+  const abs = Math.abs(points).toLocaleString(localeTag, {
+    maximumFractionDigits: 1,
+  });
+  return `${points >= 0 ? "+" : "-"}${abs}`;
 }
 
 function FilterGroup<T extends string>({
@@ -221,6 +241,18 @@ export default function StatsClient({ stats: initialStats }: Props) {
     return Math.max(0, available - downtime) / 60;
   };
 
+  // Trend: availability of the current month vs the previous one, in
+  // percentage points (follows the inferred-disruptions toggle).
+  const trend = (() => {
+    if (!stats || stats.months.length < 2) return null;
+    const curr = stats.months[stats.months.length - 1];
+    const prev = stats.months[stats.months.length - 2];
+    return {
+      points: monthAvailability(curr) - monthAvailability(prev),
+      monthLabel: monthLabel(prev, localeTag, true),
+    };
+  })();
+
   const maxValue = stats ? Math.max(1, ...stats.months.map(monthTotal)) : 1;
 
   // Type breakdown for the donut (sums over the filtered months).
@@ -317,12 +349,42 @@ export default function StatsClient({ stats: initialStats }: Props) {
                 &nbsp;%
               </p>
               <p className="text-gray-600">{t("availabilitySub")}</p>
-              <div className="mt-4 h-2 bg-gray-100 rounded-full overflow-hidden">
+              <div className="relative mt-4 h-2 bg-gray-100 rounded-full">
                 <div
                   className="h-full bg-rem-green rounded-full"
                   style={{ width: `${availabilityShown}%` }}
                 />
+                <div
+                  className="absolute -inset-y-0.5 w-0.5 bg-gray-500 rounded-full"
+                  style={{ left: `${TARGET_AVAILABILITY_PCT}%` }}
+                  title={t("targetLabel", { target: TARGET_AVAILABILITY_PCT })}
+                />
               </div>
+              <p className="mt-2 text-xs text-gray-500">
+                {t("targetLabel", { target: TARGET_AVAILABILITY_PCT })}{" "}
+                <span
+                  className={`font-semibold ${
+                    availabilityShown >= TARGET_AVAILABILITY_PCT
+                      ? "text-rem-green"
+                      : "text-rem-red"
+                  }`}
+                >
+                  ({formatDelta(availabilityShown - TARGET_AVAILABILITY_PCT, localeTag)}&nbsp;pt)
+                </span>
+              </p>
+              {trend && (
+                <p
+                  className={`mt-1 text-xs font-medium ${
+                    trend.points >= 0 ? "text-rem-green" : "text-rem-red"
+                  }`}
+                >
+                  {trend.points >= 0 ? "▲" : "▼"}{" "}
+                  {t("trendVsLastMonth", {
+                    delta: formatDelta(trend.points, localeTag),
+                    month: trend.monthLabel,
+                  })}
+                </p>
+              )}
               <p className="mt-2 text-sm text-gray-500">
                 {t("effectiveHours", {
                   effective: effectiveHours.toLocaleString(localeTag, {
@@ -580,6 +642,57 @@ export default function StatsClient({ stats: initialStats }: Props) {
                 </p>
               </div>
             </div>
+
+            {/* Top outages */}
+            {(stats.topOutages?.length ?? 0) > 0 && (
+              <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
+                  <h2 className="font-semibold text-gray-900">
+                    {t("topOutagesTitle")}
+                  </h2>
+                </div>
+                <ul className="divide-y divide-gray-100">
+                  {stats.topOutages.map((o, i) => (
+                    <li key={o.chainId} className="px-5 py-3 flex items-start gap-3">
+                      <span className="w-5 shrink-0 pt-0.5 text-sm font-bold text-gray-400">
+                        {i + 1}.
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                          <span className="font-semibold text-gray-900">
+                            {formatMinutes(o.durationMinutes, localeTag)}
+                            {o.ongoing && ` (${th("ongoing")})`}
+                          </span>
+                          <span
+                            className={`w-2.5 h-2.5 rounded-sm ${BAR_COLORS[o.type as ChartType]}`}
+                          />
+                          <span className="text-gray-600">
+                            {th(`types.${o.type}`)}
+                          </span>
+                          <span className="text-gray-400">
+                            · {t(`causes.${o.cause}`)}
+                          </span>
+                          <span className="text-gray-400">
+                            · {outageDateLabel(o.start, localeTag)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-gray-500 line-clamp-2">
+                          {o.description}
+                        </p>
+                      </div>
+                      <a
+                        href={o.searchUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 pt-0.5 text-xs font-medium text-emerald-600 hover:text-emerald-800"
+                      >
+                        {t("topOutagesViewOnX")}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Monthly availability */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
