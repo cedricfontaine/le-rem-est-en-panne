@@ -127,7 +127,7 @@
     "colAvailability": "Availability",
     "colHours": "Effective hours",
     "periodSub": "last {months} months",
-    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Availability is computed over service hours (5 am to 1 am), excluding planned maintenance; rush hours are weekdays 6:30–9:30 and 15:30–18:30. Days with more than 3 community reports in the same hour (as in the homepage history), without an official incident, count as inferred disruptions (1 h of downtime per affected hour). The period starts at the first month for which data exists."
+    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Availability is computed over service hours (5:30 am to 1 am), excluding planned maintenance; rush hours are weekdays 6:30–9:30 and 15:30–18:30. Days with more than 3 community reports in the same hour (as in the homepage history), without an official incident, count as inferred disruptions (1 h of downtime per affected hour). The period starts at the first month for which data exists."
   },
   "language": {
     "switch": "Français",
