@@ -187,6 +187,23 @@ export interface MonthlyStatsMonth {
   inferredDowntimeMinutes: number;
 }
 
+/** One of the longest service-affecting incident chains in the stats window. */
+export interface TopOutage {
+  chainId: string;
+  /** Chain start (first alert), ISO string. */
+  start: string;
+  /** First-alert-to-resolution duration in minutes (now if still active). */
+  durationMinutes: number;
+  type: IncidentType;
+  cause: IncidentCause;
+  description: string;
+  affectedStations: string[];
+  /** Whether the outage was still unresolved when computed. */
+  ongoing: boolean;
+  /** Best-effort link to the REM's posts on X around the outage date. */
+  searchUrl: string;
+}
+
 export interface MonthlyStatsResponse {
   /** Chronological buckets (oldest first), ending with the current month. Starts
    * at the first month with data, at most 12 buckets. Reflects the range/slot filters. */
@@ -222,6 +239,8 @@ export interface MonthlyStatsResponse {
   };
   /** Service-affecting incidents by reported cause, over the selected filters. */
   byCause: CauseBreakdown;
+  /** The 5 longest service-affecting outages in the window (longest first). */
+  topOutages: TopOutage[];
   /** Applied filters (echoed). */
   range: StatsRange;
   slot: StatsSlot;

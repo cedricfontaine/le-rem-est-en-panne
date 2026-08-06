@@ -16,6 +16,7 @@ import type {
   MonthlyStatsResponse,
   StatsRange,
   StatsSlot,
+  TopOutage,
 } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -527,6 +528,103 @@ const VALID_RANGES: readonly StatsRange[] = ["30", "90", "365"];
 const VALID_SLOTS: readonly StatsSlot[] = ["all", "peak", "offpeak"];
 const RANGE_DAYS: Record<StatsRange, number> = { "30": 30, "90": 90, "365": 365 };
 
+/** The 5 longest service-affecting chains since fromDayKey, measured from the
+ * first alert to the resolution (needs incident-level data; day aggregates
+ * only keep sums). The slot filter classifies chains by start time, like the
+ * rest of the page. */
+async function computeTopOutages(
+  db: Firestore,
+  now: Date,
+  fromDayKey: string,
+  slot: StatsSlot
+): Promise<TopOutage[]> {
+  const [y, m, d] = fromDayKey.split("-").map(Number);
+  const since = new Date(torontoMidnightUtc(y, m, d) - DAY_MS);
+  const snap = await db
+    .collection(COLLECTIONS.INCIDENTS)
+    .where("timestamp", ">=", since)
+    .orderBy("timestamp", "desc")
+    .get();
+
+  interface Chain {
+    start: Date;
+    latestTs: Date;
+    type: string;
+    causeText: string;
+    description: string;
+    affectedStations: string[];
+    resolvedAt: Date | null;
+    active: boolean;
+  }
+  const chains = new Map<string, Chain>();
+  for (const doc of snap.docs) {
+    const data = doc.data();
+    // Skips reprise/maintenance notices; updates of a chain are merged below.
+    if (!SERVICE_TYPES.includes(data.type)) continue;
+    const ts = data.timestamp?.toDate?.() as Date | undefined;
+    if (!ts) continue;
+    const id = (data.chainId as string | undefined) ?? doc.id;
+    const raw = (data.rawMessage as string) || "";
+    const desc = (data.description as string) || "";
+    const chain = chains.get(id) ?? {
+      start: ts,
+      latestTs: ts,
+      type: data.type,
+      causeText: raw || desc,
+      description: desc || raw,
+      affectedStations: (data.affectedStations as string[]) || [],
+      resolvedAt: null,
+      active: false,
+    };
+    if (ts < chain.start) chain.start = ts;
+    if (ts >= chain.latestTs) {
+      // The latest update carries the final type, text and status.
+      chain.latestTs = ts;
+      chain.type = data.type;
+      chain.causeText = raw || desc;
+      chain.description = desc || raw;
+      chain.affectedStations = (data.affectedStations as string[]) || [];
+      chain.active = !!data.isActive;
+    }
+    const resolved = data.resolvedAt?.toDate?.() as Date | undefined;
+    if (resolved && (!chain.resolvedAt || resolved > chain.resolvedAt)) {
+      chain.resolvedAt = resolved;
+    }
+    chains.set(id, chain);
+  }
+
+  const outages: TopOutage[] = [];
+  for (const [chainId, chain] of chains) {
+    const p = torontoParts(chain.start);
+    const startDayKey = dayKey(p.year, p.month, p.day);
+    if (startDayKey < fromDayKey) continue;
+    const peak = isPeakInstant(chain.start);
+    if (slot === "peak" && !peak) continue;
+    if (slot === "offpeak" && peak) continue;
+    const end = chain.resolvedAt ?? (chain.active ? now : null);
+    if (!end) continue; // no end known — duration unknowable
+    const durationMinutes = (end.getTime() - chain.start.getTime()) / 60000;
+    if (durationMinutes <= 0) continue;
+    outages.push({
+      chainId,
+      start: chain.start.toISOString(),
+      durationMinutes: Math.round(durationMinutes),
+      type: chain.type as TopOutage["type"],
+      cause: classifyIncidentCause(chain.causeText),
+      description: chain.description,
+      affectedStations: chain.affectedStations,
+      ongoing: !chain.resolvedAt,
+      // No post URL is stored; this search finds the REM's posts that day.
+      searchUrl: `https://x.com/search?q=${encodeURIComponent(
+        `from:REMinfo since:${startDayKey} until:${nextDayKey(startDayKey)}`
+      )}&f=live`,
+    });
+  }
+  return outages
+    .sort((a, b) => b.durationMinutes - a.durationMinutes)
+    .slice(0, 5);
+}
+
 export async function GET(request: NextRequest) {
   try {
     if (isRateLimited(getClientIP(request))) {
@@ -734,6 +832,7 @@ export async function GET(request: NextRequest) {
     );
     const totalDays = days.length;
     const availableMinutes = Math.max(1, serviceMinutes - maintenanceMinutes);
+    const topOutages = await computeTopOutages(db, now, rangeStartKey, slot);
 
     const response: MonthlyStatsResponse = {
       months,
@@ -762,6 +861,7 @@ export async function GET(request: NextRequest) {
             : 100,
       },
       byCause,
+      topOutages,
       range,
       slot,
       dataStart: earliestDayKey,

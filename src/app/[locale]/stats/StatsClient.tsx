@@ -88,6 +88,15 @@ function barHeight(value: number, max: number): string {
   return `${Math.max(0.3, (value / max) * MAX_BAR_REM)}rem`;
 }
 
+function outageDateLabel(iso: string, localeTag: string): string {
+  return new Intl.DateTimeFormat(localeTag, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "America/Toronto",
+  }).format(new Date(iso));
+}
+
 function availabilityColor(pct: number): string {
   if (pct >= 99) return "text-rem-green";
   if (pct >= 95) return "text-rem-orange";
@@ -580,6 +589,57 @@ export default function StatsClient({ stats: initialStats }: Props) {
                 </p>
               </div>
             </div>
+
+            {/* Top outages */}
+            {(stats.topOutages?.length ?? 0) > 0 && (
+              <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
+                  <h2 className="font-semibold text-gray-900">
+                    {t("topOutagesTitle")}
+                  </h2>
+                </div>
+                <ul className="divide-y divide-gray-100">
+                  {stats.topOutages.map((o, i) => (
+                    <li key={o.chainId} className="px-5 py-3 flex items-start gap-3">
+                      <span className="w-5 shrink-0 pt-0.5 text-sm font-bold text-gray-400">
+                        {i + 1}.
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                          <span className="font-semibold text-gray-900">
+                            {formatMinutes(o.durationMinutes, localeTag)}
+                            {o.ongoing && ` (${th("ongoing")})`}
+                          </span>
+                          <span
+                            className={`w-2.5 h-2.5 rounded-sm ${BAR_COLORS[o.type as ChartType]}`}
+                          />
+                          <span className="text-gray-600">
+                            {th(`types.${o.type}`)}
+                          </span>
+                          <span className="text-gray-400">
+                            · {t(`causes.${o.cause}`)}
+                          </span>
+                          <span className="text-gray-400">
+                            · {outageDateLabel(o.start, localeTag)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-gray-500 line-clamp-2">
+                          {o.description}
+                        </p>
+                      </div>
+                      <a
+                        href={o.searchUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 pt-0.5 text-xs font-medium text-emerald-600 hover:text-emerald-800"
+                      >
+                        {t("topOutagesViewOnX")}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Monthly availability */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
