@@ -34,6 +34,10 @@ const CACHE_HEADERS = {
  * alert — same threshold as the homepage's 7-day history display. */
 const COMMUNITY_REPORTS_HOURLY_THRESHOLD = 3;
 
+/** Bump when the day-aggregate computation changes; stored docs with an older
+ * version are recomputed once instead of being treated as final. */
+const DAY_STATS_SCHEMA_VERSION = 2;
+
 /** Daily service window in Toronto local time: first departures ~5:30 a.m.,
  * last departures ~12:30-1:20 a.m. (https://rem.info/en/travelling/hours-of-service). */
 const SERVICE_START_HOUR = 5.5;
@@ -374,29 +378,76 @@ async function computeDays(
 
   // Inferred down periods: hours where community reports exceed the same
   // threshold as the homepage's history display, on days with no official
-  // incident. One inferred disruption per day max, plus 60 min of downtime
-  // per such hour. Kept separate from the official figures so the client
-  // can toggle them.
+  // incident. Contiguous hours are grouped into bursts; a burst's duration is
+  // measured from the first to the last report (older docs lack firstAt and
+  // fall back to the hour start). One inferred disruption per day max.
+  const hoursByDay = new Map<
+    string,
+    { hourStart: Date; start: Date; end: Date }[]
+  >();
+
   for (const doc of reportsByHourSnap.docs) {
     const count = (doc.data().count as number) || 0;
     if (count <= COMMUNITY_REPORTS_HOURLY_THRESHOLD) continue;
 
-    const hour = new Date(doc.id);
-    if (isNaN(hour.getTime())) continue;
-    const p = torontoParts(hour);
+    const hourStart = new Date(doc.id);
+    if (isNaN(hourStart.getTime())) continue;
+    const p = torontoParts(hourStart);
     const key = dayKey(p.year, p.month, p.day);
-    const bucket = dayByKey.get(key);
-    if (!bucket) continue;
+    if (!dayByKey.has(key)) continue;
 
     // Already covered by an official incident that day — don't double count.
     if (officialDayKeys.has(key)) continue;
 
-    bucket.inferred = 1;
-    bucket.inferredDowntimeMinutes += 60;
-    if (isPeakInstant(hour)) {
-      bucket.peakInferred = 1;
-      bucket.peakInferredDowntimeMinutes += 60;
+    const data = doc.data();
+    const start = (data.firstAt?.toDate?.() as Date | undefined) ?? hourStart;
+    const end =
+      (data.lastAt?.toDate?.() as Date | undefined) ??
+      new Date(hourStart.getTime() + HOUR_MS);
+    if (!hoursByDay.has(key)) hoursByDay.set(key, []);
+    hoursByDay.get(key)!.push({ hourStart, start, end });
+  }
+
+  for (const [key, hours] of hoursByDay) {
+    const bucket = dayByKey.get(key)!;
+    hours.sort((a, b) => a.hourStart.getTime() - b.hourStart.getTime());
+
+    let burstStart = hours[0].start;
+    let burstEnd = hours[0].end;
+    let burstHourStart = hours[0].hourStart;
+    let prevHourStart = hours[0].hourStart;
+
+    const flushBurst = () => {
+      const minutes = Math.max(
+        0,
+        (burstEnd.getTime() - burstStart.getTime()) / 60000
+      );
+      bucket.inferred = 1;
+      bucket.inferredDowntimeMinutes += minutes;
+      // Peak variant: bursts starting in a rush-hour window (same convention
+      // as incidents).
+      if (isPeakInstant(burstHourStart)) {
+        bucket.peakInferred = 1;
+        bucket.peakInferredDowntimeMinutes += minutes;
+      }
+    };
+
+    for (let i = 1; i < hours.length; i++) {
+      const h = hours[i];
+      if (h.hourStart.getTime() - prevHourStart.getTime() > HOUR_MS) {
+        flushBurst();
+        burstStart = h.start;
+        burstEnd = h.end;
+        burstHourStart = h.hourStart;
+      } else {
+        burstStart = new Date(
+          Math.min(burstStart.getTime(), h.start.getTime())
+        );
+        burstEnd = new Date(Math.max(burstEnd.getTime(), h.end.getTime()));
+      }
+      prevHourStart = h.hourStart;
     }
+    flushBurst();
   }
 
   for (const bucket of days) {
@@ -404,6 +455,10 @@ async function computeDays(
     bucket.peakOverlapMinutes = Math.round(bucket.peakOverlapMinutes);
     bucket.peakDowntimeMinutes = Math.round(bucket.peakDowntimeMinutes);
     bucket.maintenanceMinutes = Math.round(bucket.maintenanceMinutes);
+    bucket.inferredDowntimeMinutes = Math.round(bucket.inferredDowntimeMinutes);
+    bucket.peakInferredDowntimeMinutes = Math.round(
+      bucket.peakInferredDowntimeMinutes
+    );
     bucket.mttrTotalMinutes = Math.round(bucket.mttrTotalMinutes * 10) / 10;
     bucket.peakMttrTotalMinutes =
       Math.round(bucket.peakMttrTotalMinutes * 10) / 10;
@@ -533,21 +588,27 @@ export async function GET(request: NextRequest) {
       console.warn("Daily stats: stored days read failed:", cacheError);
     }
 
-    const missingKeys: string[] = [];
+    const staleKeys = new Set<string>();
     for (let key = rangeStartKey; key <= yesterdayKey; key = nextDayKey(key)) {
-      if (!dayByKey.has(key)) missingKeys.push(key);
+      const stored = dayByKey.get(key) as
+        | (DayStats & { v?: number })
+        | undefined;
+      if (!stored || stored.v !== DAY_STATS_SCHEMA_VERSION) staleKeys.add(key);
     }
 
-    if (missingKeys.length > 0) {
-      const computed = await computeDays(db, now, missingKeys[0], yesterdayKey);
+    if (staleKeys.size > 0) {
+      const firstStale = [...staleKeys].sort()[0];
+      const computed = await computeDays(db, now, firstStale, yesterdayKey);
       for (const day of computed) {
-        if (dayByKey.has(day.dayKey)) continue; // already finalized
+        if (dayByKey.has(day.dayKey) && !staleKeys.has(day.dayKey)) {
+          continue; // already final at the current schema version
+        }
         dayByKey.set(day.dayKey, day);
         try {
           await db
             .collection(COLLECTIONS.STATS_DAYS)
             .doc(day.dayKey)
-            .set({ ...day, finalizedAt: now });
+            .set({ ...day, finalizedAt: now, v: DAY_STATS_SCHEMA_VERSION });
         } catch (cacheError) {
           console.warn(`Daily stats: failed to store ${day.dayKey}:`, cacheError);
         }

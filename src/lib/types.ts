@@ -182,7 +182,8 @@ export interface MonthlyStatsMonth {
   /** Days where community reports exceed the homepage history threshold without
    * an official service-affecting incident (inferred disruption, one per day max). */
   inferredDisruptions: number;
-  /** Inferred downtime (60 min per threshold hour), in minutes. */
+  /** Inferred downtime, measured from the first to the last report of each
+   * report burst, in minutes. */
   inferredDowntimeMinutes: number;
 }
 
@@ -197,7 +198,7 @@ export interface MonthlyStatsResponse {
     inferredDisruptions: number;
     /** Downtime from official incidents, clamped to service hours, in minutes. */
     downtimeMinutes: number;
-    /** Inferred downtime (60 min per threshold hour), in minutes. */
+    /** Inferred downtime (first-to-last report per burst), in minutes. */
     inferredDowntimeMinutes: number;
     /** Official downtime minutes falling within weekday rush-hour windows. */
     peakDowntimeMinutes: number;
