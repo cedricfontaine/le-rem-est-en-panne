@@ -616,7 +616,7 @@ async function computeTopOutages(
       ongoing: !chain.resolvedAt,
       // No post URL is stored; this search finds the REM's posts that day.
       searchUrl: `https://x.com/search?q=${encodeURIComponent(
-        `from:REMinfo since:${startDayKey} until:${nextDayKey(startDayKey)}`
+        `from:REMgrandmtl since:${startDayKey} until:${nextDayKey(startDayKey)}`
       )}&f=live`,
     });
   }
