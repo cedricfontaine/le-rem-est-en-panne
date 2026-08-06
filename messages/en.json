@@ -117,6 +117,26 @@
     "incidents": "incidents",
     "inferredLabel": "Inferred (reports)",
     "showInferred": "Include disruptions inferred from community reports",
+    "rangeLabel": "Period",
+    "range30": "30 days",
+    "range90": "3 months",
+    "range365": "1 year",
+    "slotLabel": "Time slot",
+    "slotAll": "All",
+    "slotPeak": "Rush hour",
+    "slotOffpeak": "Off-peak",
+    "breakdownTitle": "Incident breakdown",
+    "byTypeTitle": "By type",
+    "byCauseTitle": "By reported cause",
+    "causes": {
+      "materiel_roulant": "Rolling stock",
+      "signalisation": "Signaling",
+      "portes": "Doors",
+      "meteo": "Weather",
+      "alimentation": "Power supply",
+      "autre": "Other"
+    },
+    "noData": "No incident over the period",
     "totalIncidents": "Incidents",
     "mttr": "Mean time to recovery",
     "mttrSub": "across {count} resolved incidents",
@@ -126,8 +146,8 @@
     "colMonth": "Month",
     "colAvailability": "Availability",
     "colHours": "Effective hours",
-    "periodSub": "last {months} months",
-    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Availability is computed over service hours (5:30 am to 1 am), excluding planned maintenance; rush hours are weekdays 6:30–9:30 and 15:30–18:30. Days with more than 3 community reports in the same hour (as in the homepage history), without an official incident, count as inferred disruptions (1 h of downtime per affected hour). The period starts at the first month for which data exists."
+    "periodSub": "last {days} days",
+    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Availability is computed over service hours (5:30 am to 1 am), excluding planned maintenance; rush hours are weekdays 6:30–9:30 and 15:30–18:30. The “Rush hour” filter keeps incidents starting in a rush-hour window. Causes are extracted from alert texts by keywords; incidents with no identified cause are classified as “Other”. Days with more than 3 community reports in the same hour (as in the homepage history), without an official incident, count as inferred disruptions (timed from the first to the last report). The period starts at the first day for which data exists."
   },
   "language": {
     "switch": "Français",
