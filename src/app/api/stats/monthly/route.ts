@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FieldPath } from "firebase-admin/firestore";
-import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
+import {
+  getDb,
+  COLLECTIONS,
+  MONTHLY_STATS_DOC_ID,
+} from "@/lib/firebase-admin";
 import { getClientIP } from "@/lib/request";
 import { createRateLimiter } from "@/lib/rate-limit";
 import type {
@@ -12,6 +16,13 @@ import type {
 export const dynamic = "force-dynamic";
 
 const isRateLimited = createRateLimiter(60 * 1000, 60);
+
+/** How long the stored aggregate is reused before being recomputed. */
+const STATS_CACHE_TTL_MS = 60 * 60 * 1000;
+
+const CACHE_HEADERS = {
+  "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+};
 
 /** Hourly community report count above which an hour counts as a community
  * alert — same threshold as the homepage's 7-day history display. */
@@ -131,6 +142,30 @@ export async function GET(request: NextRequest) {
 
     const db = getDb();
     const now = new Date();
+
+    // Cache-aside: the aggregate is stored in Firestore (stats/monthly) and
+    // recomputed at most once per STATS_CACHE_TTL_MS; a hit costs one doc read
+    // instead of scanning three collections.
+    const cacheRef = db
+      .collection(COLLECTIONS.STATS)
+      .doc(MONTHLY_STATS_DOC_ID);
+    try {
+      const cached = await cacheRef.get();
+      const computedAt = cached.data()?.computedAt?.toDate?.() as
+        | Date
+        | undefined;
+      if (
+        computedAt &&
+        now.getTime() - computedAt.getTime() < STATS_CACHE_TTL_MS
+      ) {
+        return NextResponse.json(cached.data()!.payload, {
+          headers: CACHE_HEADERS,
+        });
+      }
+    } catch (cacheError) {
+      console.warn("Monthly stats cache read failed:", cacheError);
+    }
+
     const current = torontoParts(now);
     const currentIdx = current.year * 12 + (current.month - 1);
 
@@ -363,10 +398,14 @@ export async function GET(request: NextRequest) {
       },
     };
 
+    try {
+      await cacheRef.set({ computedAt: now, payload: response });
+    } catch (cacheError) {
+      console.warn("Monthly stats cache write failed:", cacheError);
+    }
+
     return NextResponse.json(response, {
-      headers: {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-      },
+      headers: CACHE_HEADERS,
     });
   } catch (error) {
     console.error("Monthly stats API error:", error);

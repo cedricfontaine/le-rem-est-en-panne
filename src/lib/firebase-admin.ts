@@ -58,6 +58,8 @@ export const COLLECTIONS = {
   FCM_TOKENS: "fcmTokens",
   NOTIFICATION_LOGS: "notificationLogs",
   PENDING_NOTIFICATIONS: "pendingNotifications",
+  STATS: "stats",
 } as const;
 
 export const STATUS_DOC_ID = "current";
+export const MONTHLY_STATS_DOC_ID = "monthly";
