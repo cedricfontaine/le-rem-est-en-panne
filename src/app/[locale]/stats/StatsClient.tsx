@@ -41,14 +41,24 @@ function monthLabel(
   }).format(new Date(Date.UTC(month.year, month.month - 1, 15)));
 }
 
-function formatDowntime(minutes: number, localeTag: string): string {
-  const hours = Math.round((minutes / 60) * 10) / 10;
-  return `${hours.toLocaleString(localeTag)} h`;
+function formatMinutes(minutes: number, localeTag: string): string {
+  if (minutes < 60) {
+    return `${Math.round(minutes).toLocaleString(localeTag)} min`;
+  }
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return m > 0 ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`;
 }
 
 function barHeight(value: number, max: number): string {
   if (value === 0) return "0rem";
   return `${Math.max(0.3, (value / max) * MAX_BAR_REM)}rem`;
+}
+
+function availabilityColor(pct: number): string {
+  if (pct >= 99) return "text-rem-green";
+  if (pct >= 95) return "text-rem-orange";
+  return "text-rem-red";
 }
 
 export default function StatsClient({ stats }: Props) {
@@ -62,22 +72,38 @@ export default function StatsClient({ stats }: Props) {
   const monthCount = stats?.months.length ?? 12;
 
   // Figures for the current view (official only, or including inferred disruptions).
-  const incidentsShown =
-    (totals?.incidents ?? 0) +
-    (showInferred ? totals?.inferredDisruptions ?? 0 : 0);
-  const daysWithoutShown =
-    (totals?.daysWithoutIncident ?? 0) -
-    (showInferred ? totals?.inferredDisruptions ?? 0 : 0);
-  const downtimeShown =
-    (totals?.downtimeMinutes ?? 0) +
-    (showInferred ? totals?.inferredDowntimeMinutes ?? 0 : 0);
-  const reliabilityShown =
-    totals && totals.totalDays > 0
-      ? Math.round((daysWithoutShown / totals.totalDays) * 1000) / 10
-      : 100;
+  const inferredMin = showInferred ? totals?.inferredDowntimeMinutes ?? 0 : 0;
+  const inferredDays = showInferred ? totals?.inferredDisruptions ?? 0 : 0;
+  const downtimeShown = (totals?.downtimeMinutes ?? 0) + inferredMin;
+  const incidentsShown = (totals?.incidents ?? 0) + inferredDays;
+  const daysWithoutShown = (totals?.daysWithoutIncident ?? 0) - inferredDays;
+  const availableMinutes = Math.max(
+    1,
+    (totals?.serviceMinutes ?? 1) - (totals?.maintenanceMinutes ?? 0)
+  );
+  const availabilityShown = Math.max(
+    0,
+    100 * (1 - downtimeShown / availableMinutes)
+  );
+  const effectiveHours = Math.max(0, availableMinutes - downtimeShown) / 60;
+  const totalHours = availableMinutes / 60;
 
   const monthTotal = (m: MonthlyStatsMonth) =>
     m.total + (showInferred ? m.inferredDisruptions : 0);
+
+  const monthAvailability = (m: MonthlyStatsMonth) => {
+    const available = Math.max(1, m.serviceMinutes - m.maintenanceMinutes);
+    const downtime =
+      m.downtimeMinutes + (showInferred ? m.inferredDowntimeMinutes : 0);
+    return Math.max(0, 100 * (1 - downtime / available));
+  };
+
+  const monthEffectiveHours = (m: MonthlyStatsMonth) => {
+    const available = Math.max(0, m.serviceMinutes - m.maintenanceMinutes);
+    const downtime =
+      m.downtimeMinutes + (showInferred ? m.inferredDowntimeMinutes : 0);
+    return Math.max(0, available - downtime) / 60;
+  };
 
   const maxValue = stats ? Math.max(1, ...stats.months.map(monthTotal)) : 1;
 
@@ -121,24 +147,35 @@ export default function StatsClient({ stats }: Props) {
           </div>
         ) : (
           <>
-            {/* Reliability hero */}
+            {/* Availability hero (duration-based) */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 text-center">
               <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">
-                {t("reliabilityTitle")}
+                {t("availabilityTitle")}
               </p>
               <p className="text-5xl font-extrabold text-rem-green my-2">
-                {reliabilityShown.toLocaleString(localeTag)}&nbsp;%
+                {availabilityShown.toLocaleString(localeTag, {
+                  maximumFractionDigits: 2,
+                })}
+                &nbsp;%
               </p>
-              <p className="text-gray-600">
-                {t("reliabilitySub", { months: monthCount })}
-              </p>
+              <p className="text-gray-600">{t("availabilitySub")}</p>
               <div className="mt-4 h-2 bg-gray-100 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-rem-green rounded-full"
-                  style={{ width: `${reliabilityShown}%` }}
+                  style={{ width: `${availabilityShown}%` }}
                 />
               </div>
               <p className="mt-2 text-sm text-gray-500">
+                {t("effectiveHours", {
+                  effective: effectiveHours.toLocaleString(localeTag, {
+                    maximumFractionDigits: 1,
+                  }),
+                  total: totalHours.toLocaleString(localeTag, {
+                    maximumFractionDigits: 1,
+                  }),
+                })}
+              </p>
+              <p className="mt-1 text-xs text-gray-400">
                 {t("daysWithoutIncident", {
                   days: daysWithoutShown,
                   total: totals!.totalDays,
@@ -246,23 +283,68 @@ export default function StatsClient({ stats }: Props) {
               </div>
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
                 <p className="text-2xl font-bold text-gray-900">
-                  {(
-                    Math.round((incidentsShown / monthCount) * 10) / 10
-                  ).toLocaleString(localeTag)}
+                  {totals!.mttrMinutes !== null
+                    ? formatMinutes(totals!.mttrMinutes, localeTag)
+                    : "—"}
                 </p>
-                <p className="text-xs text-gray-500 mt-1">{t("avgPerMonth")}</p>
+                <p className="text-xs text-gray-500 mt-1">{t("mttr")}</p>
                 <p className="text-[10px] text-gray-400">
-                  {t("periodSub", { months: monthCount })}
+                  {t("mttrSub", { count: totals!.mttrSampleSize })}
                 </p>
               </div>
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
                 <p className="text-2xl font-bold text-gray-900">
-                  {formatDowntime(downtimeShown, localeTag)}
+                  {formatMinutes(totals!.peakDowntimeMinutes, localeTag)}
                 </p>
-                <p className="text-xs text-gray-500 mt-1">{t("downtime")}</p>
+                <p className="text-xs text-gray-500 mt-1">{t("peakImpact")}</p>
                 <p className="text-[10px] text-gray-400">
-                  {t("periodSub", { months: monthCount })}
+                  {t("peakDefinition")}
                 </p>
+              </div>
+            </div>
+
+            {/* Monthly availability */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
+                <h2 className="font-semibold text-gray-900">
+                  {t("monthlyTitle")}
+                </h2>
+              </div>
+              <div className="divide-y divide-gray-100">
+                <div className="px-5 py-2 flex items-center text-xs font-medium text-gray-400 uppercase tracking-wide">
+                  <span className="flex-1">{t("colMonth")}</span>
+                  <span className="w-20 text-right">{t("colAvailability")}</span>
+                  <span className="w-28 text-right">{t("colHours")}</span>
+                </div>
+                {[...stats.months].reverse().map((m) => {
+                  const pct = monthAvailability(m);
+                  return (
+                    <div
+                      key={m.key}
+                      className="px-5 py-2.5 flex items-center text-sm"
+                    >
+                      <span className="flex-1 text-gray-700">
+                        {monthLabel(m, localeTag, true)}
+                      </span>
+                      <span
+                        className={`w-20 text-right font-semibold ${availabilityColor(pct)}`}
+                      >
+                        {pct.toLocaleString(localeTag, {
+                          maximumFractionDigits: 1,
+                        })}
+                        &nbsp;%
+                      </span>
+                      <span className="w-28 text-right text-gray-600">
+                        {Math.round(monthEffectiveHours(m)).toLocaleString(localeTag)}
+                        &nbsp;/&nbsp;
+                        {Math.round(
+                          Math.max(0, m.serviceMinutes - m.maintenanceMinutes) / 60
+                        ).toLocaleString(localeTag)}
+                        &nbsp;h
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

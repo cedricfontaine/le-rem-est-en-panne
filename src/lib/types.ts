@@ -156,11 +156,19 @@ export interface MonthlyStatsMonth {
     deviation: number;
     maintenance: number;
   };
-  /** Sum of (resolvedAt - timestamp) for official service-affecting incidents, in minutes. */
+  /** Official incident downtime, clamped to service hours, in minutes. */
   downtimeMinutes: number;
-  /** Days where community reports hit the homepage threshold without an official
-   * service-affecting incident (inferred disruption, one per day max). */
+  /** Part of downtimeMinutes falling in weekday rush hours, in minutes. */
+  peakDowntimeMinutes: number;
+  /** Scheduled service time in the month (daysInPeriod × 20 h), in minutes. */
+  serviceMinutes: number;
+  /** Planned maintenance overlap with service hours, in minutes (excluded from availability). */
+  maintenanceMinutes: number;
+  /** Days where community reports exceed the homepage history threshold without
+   * an official service-affecting incident (inferred disruption, one per day max). */
   inferredDisruptions: number;
+  /** Inferred downtime (60 min per threshold hour), in minutes. */
+  inferredDowntimeMinutes: number;
 }
 
 export interface MonthlyStatsResponse {
@@ -172,10 +180,24 @@ export interface MonthlyStatsResponse {
     incidents: number;
     /** Inferred disruption days over the whole period. */
     inferredDisruptions: number;
-    /** Downtime from official incidents only, in minutes. */
+    /** Downtime from official incidents, clamped to service hours, in minutes. */
     downtimeMinutes: number;
     /** Inferred downtime (60 min per threshold hour), in minutes. */
     inferredDowntimeMinutes: number;
+    /** Official downtime during weekday rush hours, in minutes. */
+    peakDowntimeMinutes: number;
+    /** Scheduled service time over the whole period, in minutes. */
+    serviceMinutes: number;
+    /** Planned maintenance overlap with service hours, in minutes. */
+    maintenanceMinutes: number;
+    /** % of service time without an official incident (maintenance excluded
+     * from the denominator), two decimals. */
+    availabilityPct: number;
+    /** Mean time to recovery: average raw duration of resolved service-affecting
+     * incidents, in minutes (null if none resolved). */
+    mttrMinutes: number | null;
+    /** Number of resolved service-affecting incidents used for the MTTR. */
+    mttrSampleSize: number;
     /** Days without an official incident. */
     daysWithoutIncident: number;
     totalDays: number;
