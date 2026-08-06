@@ -59,7 +59,8 @@ export const COLLECTIONS = {
   NOTIFICATION_LOGS: "notificationLogs",
   PENDING_NOTIFICATIONS: "pendingNotifications",
   STATS: "stats",
+  STATS_MONTHS: "statsMonths",
 } as const;
 
 export const STATUS_DOC_ID = "current";
-export const MONTHLY_STATS_DOC_ID = "monthly";
+export const CURRENT_MONTH_STATS_DOC_ID = "currentMonth";
