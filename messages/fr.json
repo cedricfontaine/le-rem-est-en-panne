@@ -116,6 +116,26 @@
     "incidents": "incidents",
     "inferredLabel": "Inferré (signalements)",
     "showInferred": "Inclure les perturbations inférées à partir des signalements de la communauté",
+    "rangeLabel": "Période",
+    "range30": "30 jours",
+    "range90": "3 mois",
+    "range365": "1 an",
+    "slotLabel": "Tranche horaire",
+    "slotAll": "Toutes",
+    "slotPeak": "Pointe",
+    "slotOffpeak": "Creuse",
+    "breakdownTitle": "Répartition des incidents",
+    "byTypeTitle": "Par type",
+    "byCauseTitle": "Par cause rapportée",
+    "causes": {
+      "materiel_roulant": "Matériel roulant",
+      "signalisation": "Signalisation",
+      "portes": "Portes",
+      "meteo": "Météo",
+      "alimentation": "Alimentation",
+      "autre": "Autre"
+    },
+    "noData": "Aucun incident sur la période",
     "totalIncidents": "Incidents",
     "mttr": "Temps moyen de résolution",
     "mttrSub": "sur {count} incidents résolus",
@@ -125,8 +145,8 @@
     "colMonth": "Mois",
     "colAvailability": "Disponibilité",
     "colHours": "Heures effectives",
-    "periodSub": "{months} derniers mois",
-    "methodology": "Statistiques basées sur les alertes officielles du REM, regroupées par incident (les mises à jour successives sont dédupliquées). La disponibilité est calculée sur les heures de service (5 h 30 à 1 h), hors maintenances planifiées ; les heures de pointe sont 6 h 30–9 h 30 et 15 h 30–18 h 30 en semaine. Les jours avec plus de 3 signalements de la communauté dans la même heure (comme dans l'historique de la page d'accueil), sans incident officiel, comptent comme perturbations inférées (1 h d'interruption par heure concernée). La période démarre au premier mois pour lequel des données existent."
+    "periodSub": "{days} derniers jours",
+    "methodology": "Statistiques basées sur les alertes officielles du REM, regroupées par incident (les mises à jour successives sont dédupliquées). La disponibilité est calculée sur les heures de service (5 h 30 à 1 h), hors maintenances planifiées ; les heures de pointe sont 6 h 30–9 h 30 et 15 h 30–18 h 30 en semaine. Le filtre « Pointe » retient les incidents débutant en heure de pointe. Les causes sont extraites du texte des alertes par mots-clés ; sans cause identifiée, l'incident est classé « Autre ». Les jours avec plus de 3 signalements de la communauté dans la même heure (comme dans l'historique de la page d'accueil), sans incident officiel, comptent comme perturbations inférées (1 h d'interruption par heure concernée). La période démarre au premier jour pour lequel des données existent."
   },
   "language": {
     "switch": "English",

@@ -3,23 +3,28 @@ import { FieldPath, Firestore } from "firebase-admin/firestore";
 import {
   getDb,
   COLLECTIONS,
-  CURRENT_MONTH_STATS_DOC_ID,
+  CURRENT_DAY_STATS_DOC_ID,
 } from "@/lib/firebase-admin";
 import { getClientIP } from "@/lib/request";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { classifyIncidentCause } from "@/lib/incident-cause";
 import type {
+  CauseBreakdown,
   Incident,
+  IncidentCause,
   MonthlyStatsMonth,
   MonthlyStatsResponse,
+  StatsRange,
+  StatsSlot,
 } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const isRateLimited = createRateLimiter(60 * 1000, 60);
 
-/** How long the current month's aggregate is reused before being recomputed.
- * Past months are finalized once and stored permanently — they don't change. */
-const CURRENT_MONTH_CACHE_TTL_MS = 60 * 60 * 1000;
+/** How long the current day's aggregate is reused before being recomputed.
+ * Past days are finalized once and stored permanently — they don't change. */
+const CURRENT_DAY_CACHE_TTL_MS = 60 * 60 * 1000;
 
 const CACHE_HEADERS = {
   "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
@@ -33,6 +38,7 @@ const COMMUNITY_REPORTS_HOURLY_THRESHOLD = 3;
  * last departures ~12:30-1:20 a.m. (https://rem.info/en/travelling/hours-of-service). */
 const SERVICE_START_HOUR = 5.5;
 const SERVICE_HOURS_PER_DAY = 19.5;
+const SERVICE_MINUTES_PER_DAY = Math.round(SERVICE_HOURS_PER_DAY * 60);
 /** Weekday rush hours (Toronto local). */
 const PEAK_WINDOWS: readonly [number, number][] = [
   [6.5, 9.5],
@@ -40,6 +46,12 @@ const PEAK_WINDOWS: readonly [number, number][] = [
 ];
 
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** Types that reflect unplanned service trouble (used for the reliability metric). */
+const SERVICE_TYPES: readonly string[] = ["panne", "perturbation", "deviation"];
+/** Types shown in the chart (maintenance included, but excluded from reliability). */
+const CHART_TYPES: readonly string[] = [...SERVICE_TYPES, "maintenance"];
 
 const torontoDateTimeFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Toronto",
@@ -47,6 +59,7 @@ const torontoDateTimeFormat = new Intl.DateTimeFormat("en-CA", {
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
+  minute: "2-digit",
   hour12: false,
 });
 
@@ -56,12 +69,18 @@ function torontoParts(date: Date): {
   month: number;
   day: number;
   hour: number;
+  minute: number;
 } {
   const parts = torontoDateTimeFormat.formatToParts(date);
   const value = (type: string) =>
     Number(parts.find((p) => p.type === type)?.value ?? "0");
-  const hour = value("hour") % 24; // some environments yield 24 for midnight
-  return { year: value("year"), month: value("month"), day: value("day"), hour };
+  return {
+    year: value("year"),
+    month: value("month"),
+    day: value("day"),
+    hour: value("hour") % 24, // some environments yield 24 for midnight
+    minute: value("minute"),
+  };
 }
 
 function monthKey(year: number, month: number): string {
@@ -72,8 +91,16 @@ function dayKey(year: number, month: number, day: number): string {
   return `${monthKey(year, month)}-${String(day).padStart(2, "0")}`;
 }
 
-function monthIndex(year: number, month: number): number {
-  return year * 12 + (month - 1);
+/** Day key N days before a given day key (yyyy-mm-dd strings sort lexicographically). */
+function shiftDayKey(key: string, deltaDays: number): string {
+  const [y, m, d] = key.split("-").map(Number);
+  const t = torontoMidnightUtc(y, m, d) + deltaDays * DAY_MS;
+  const p = torontoParts(new Date(t));
+  return dayKey(p.year, p.month, p.day);
+}
+
+function nextDayKey(key: string): string {
+  return shiftDayKey(key, 1);
 }
 
 /** UTC timestamp (ms) of Toronto midnight for a given Toronto calendar date. */
@@ -90,15 +117,26 @@ function torontoMidnightUtc(year: number, month: number, day: number): number {
   return Date.UTC(year, month - 1, day, 5);
 }
 
+/** Whether an instant falls in a weekday rush-hour window (Toronto local). */
+function isPeakInstant(date: Date): boolean {
+  const p = torontoParts(date);
+  const midnight = torontoMidnightUtc(p.year, p.month, p.day);
+  // Weekday of the Toronto civil date (noon UTC stays on the same civil day).
+  const weekday = new Date(midnight + 12 * HOUR_MS).getUTCDay();
+  if (weekday < 1 || weekday > 5) return false;
+  const h = p.hour + p.minute / 60;
+  return PEAK_WINDOWS.some(([start, end]) => h >= start && h < end);
+}
+
 /**
- * Walk the Toronto calendar days spanned by [start, end] and report, per month,
+ * Walk the Toronto calendar days spanned by [start, end] and report, per day,
  * the overlap (in minutes) with the daily service window and with rush hours.
  * Iteration is bounded to guard against pathological intervals.
  */
 function accumulateServiceOverlap(
   start: Date,
   end: Date,
-  add: (_key: string, _serviceMinutes: number, _peakMinutes: number) => void
+  add: (_dayKey: string, _serviceMinutes: number, _peakMinutes: number) => void
 ): void {
   const endMs = Math.min(end.getTime(), Date.now());
   if (endMs <= start.getTime()) return;
@@ -109,13 +147,13 @@ function accumulateServiceOverlap(
     if (midnight >= endMs) break;
 
     const serviceStart = midnight + SERVICE_START_HOUR * HOUR_MS;
-    const serviceEnd = midnight + (SERVICE_START_HOUR + SERVICE_HOURS_PER_DAY) * HOUR_MS;
+    const serviceEnd =
+      midnight + (SERVICE_START_HOUR + SERVICE_HOURS_PER_DAY) * HOUR_MS;
     const from = Math.max(start.getTime(), serviceStart);
     const to = Math.min(endMs, serviceEnd);
 
     if (to > from) {
       let peakMs = 0;
-      // Weekday of the Toronto civil date (noon UTC stays on the same civil day).
       const weekday = new Date(midnight + 12 * HOUR_MS).getUTCDay();
       if (weekday >= 1 && weekday <= 5) {
         for (const [peakStart, peakEnd] of PEAK_WINDOWS) {
@@ -124,7 +162,7 @@ function accumulateServiceOverlap(
           if (b > a) peakMs += b - a;
         }
       }
-      add(monthKey(p.year, p.month), (to - from) / 60000, peakMs / 60000);
+      add(dayKey(p.year, p.month, p.day), (to - from) / 60000, peakMs / 60000);
     }
 
     if (serviceEnd >= endMs) break;
@@ -132,34 +170,95 @@ function accumulateServiceOverlap(
   }
 }
 
-/** Types that reflect unplanned service trouble (used for the reliability metric). */
-const SERVICE_TYPES: readonly string[] = ["panne", "perturbation", "deviation"];
-/** Types shown in the chart (maintenance included, but excluded from reliability). */
-const CHART_TYPES: readonly string[] = [...SERVICE_TYPES, "maintenance"];
-
-/** A month aggregate as stored in Firestore: the public fields plus the
- * internal MTTR accumulators (totals are derived by summing months). */
-interface StoredMonth extends MonthlyStatsMonth {
-  mttrTotalMinutes: number;
-  mttrSampleSize: number;
+function emptyCauseBreakdown(): CauseBreakdown {
+  return {
+    signalisation: 0,
+    portes: 0,
+    meteo: 0,
+    alimentation: 0,
+    materiel_roulant: 0,
+    autre: 0,
+  };
 }
 
-/** Compute the month aggregates for the month-index range [fromIdx, toIdx]. */
-async function computeMonths(
+function emptyTypeBreakdown(): MonthlyStatsMonth["byType"] {
+  return { panne: 0, perturbation: 0, deviation: 0, maintenance: 0 };
+}
+
+/** Per-day aggregate as stored in the statsDays collection (doc id = day key).
+ * Peak variants classify incidents by whether they START in a rush-hour window,
+ * so the slot filter can split every metric. */
+interface DayStats {
+  dayKey: string;
+  monthKey: string;
+  serviceMinutes: number;
+  maintenanceMinutes: number;
+  /** Service-affecting incidents (deduplicated chains). */
+  incidents: number;
+  /** All chains by type, maintenance included. */
+  byType: MonthlyStatsMonth["byType"];
+  /** Service-affecting incidents by reported cause. */
+  byCause: CauseBreakdown;
+  /** Official downtime, clamped to service hours. */
+  downtimeMinutes: number;
+  /** Official downtime minutes falling within rush-hour windows (impact metric). */
+  peakOverlapMinutes: number;
+  hasIncident: number;
+  mttrTotalMinutes: number;
+  mttrSampleSize: number;
+  inferred: number;
+  inferredDowntimeMinutes: number;
+  // Peak-start classified variants
+  peakIncidents: number;
+  peakByType: MonthlyStatsMonth["byType"];
+  peakByCause: CauseBreakdown;
+  peakDowntimeMinutes: number;
+  peakHasIncident: number;
+  peakMttrTotalMinutes: number;
+  peakMttrSampleSize: number;
+  peakInferred: number;
+  peakInferredDowntimeMinutes: number;
+}
+
+function emptyDay(key: string): DayStats {
+  return {
+    dayKey: key,
+    monthKey: key.slice(0, 7),
+    serviceMinutes: SERVICE_MINUTES_PER_DAY,
+    maintenanceMinutes: 0,
+    incidents: 0,
+    byType: emptyTypeBreakdown(),
+    byCause: emptyCauseBreakdown(),
+    downtimeMinutes: 0,
+    peakOverlapMinutes: 0,
+    hasIncident: 0,
+    mttrTotalMinutes: 0,
+    mttrSampleSize: 0,
+    inferred: 0,
+    inferredDowntimeMinutes: 0,
+    peakIncidents: 0,
+    peakByType: emptyTypeBreakdown(),
+    peakByCause: emptyCauseBreakdown(),
+    peakDowntimeMinutes: 0,
+    peakHasIncident: 0,
+    peakMttrTotalMinutes: 0,
+    peakMttrSampleSize: 0,
+    peakInferred: 0,
+    peakInferredDowntimeMinutes: 0,
+  };
+}
+
+/** Compute the day aggregates for the day-key range [fromDayKey, toDayKey]. */
+async function computeDays(
   db: Firestore,
   now: Date,
-  fromIdx: number,
-  toIdx: number
-): Promise<StoredMonth[]> {
-  const current = torontoParts(now);
-  const currentIdx = monthIndex(current.year, current.month);
-
-  const fromYear = Math.floor(fromIdx / 12);
-  const fromMonth = (fromIdx % 12) + 1;
-
+  fromDayKey: string,
+  toDayKey: string
+): Promise<DayStats[]> {
+  const [fromY, fromM, fromD] = fromDayKey.split("-").map(Number);
   // Over-fetch by a day to cover the timezone offset at the bucket boundary;
   // bucketing below drops anything outside the windows.
-  const since = new Date(Date.UTC(fromYear, fromMonth - 1, 1) - 24 * HOUR_MS);
+  const since = new Date(torontoMidnightUtc(fromY, fromM, fromD) - DAY_MS);
 
   const [snap, reportsByHourSnap, maintenancesSnap] = await Promise.all([
     db
@@ -178,32 +277,11 @@ async function computeMonths(
     db.collection(COLLECTIONS.MAINTENANCES).where("endDate", ">=", since).get(),
   ]);
 
-  // Build the month buckets for the requested range.
-  const months: StoredMonth[] = [];
-  for (let idx = fromIdx; idx <= toIdx; idx++) {
-    const year = Math.floor(idx / 12);
-    const month = (idx % 12) + 1;
-    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    const daysInPeriod = idx === currentIdx ? current.day : daysInMonth;
-    months.push({
-      key: monthKey(year, month),
-      year,
-      month,
-      daysInPeriod,
-      daysWithIncidents: 0,
-      total: 0,
-      byType: { panne: 0, perturbation: 0, deviation: 0, maintenance: 0 },
-      downtimeMinutes: 0,
-      peakDowntimeMinutes: 0,
-      serviceMinutes: Math.round(daysInPeriod * SERVICE_HOURS_PER_DAY * 60),
-      maintenanceMinutes: 0,
-      inferredDisruptions: 0,
-      inferredDowntimeMinutes: 0,
-      mttrTotalMinutes: 0,
-      mttrSampleSize: 0,
-    });
+  const days: DayStats[] = [];
+  for (let key = fromDayKey; key <= toDayKey; key = nextDayKey(key)) {
+    days.push(emptyDay(key));
   }
-  const monthByKey = new Map(months.map((m) => [m.key, m]));
+  const dayByKey = new Map(days.map((d) => [d.dayKey, d]));
 
   // Skip recovery notices, then deduplicate successive updates of the same
   // incident chain (keep the latest event), like the public history does.
@@ -230,32 +308,40 @@ async function computeMonths(
     }
   }
 
-  const officialDaysByMonth = new Map<string, Set<number>>();
   const officialDayKeys = new Set<string>();
 
   for (const incident of byChain.values()) {
-    const { year, month, day } = torontoParts(incident.timestamp);
-    const bucket = monthByKey.get(monthKey(year, month));
+    const p = torontoParts(incident.timestamp);
+    const key = dayKey(p.year, p.month, p.day);
+    const bucket = dayByKey.get(key);
     if (!bucket || !CHART_TYPES.includes(incident.type)) continue;
 
     const type = incident.type as keyof MonthlyStatsMonth["byType"];
+    const peak = isPeakInstant(incident.timestamp);
+
     bucket.byType[type]++;
-    bucket.total++;
+    if (peak) bucket.peakByType[type]++;
 
     if (SERVICE_TYPES.includes(incident.type)) {
-      if (!officialDaysByMonth.has(bucket.key)) {
-        officialDaysByMonth.set(bucket.key, new Set());
+      const cause = classifyIncidentCause(incident.rawMessage || incident.description || "");
+      bucket.incidents++;
+      bucket.byCause[cause]++;
+      bucket.hasIncident = 1;
+      officialDayKeys.add(key);
+      if (peak) {
+        bucket.peakIncidents++;
+        bucket.peakByCause[cause]++;
+        bucket.peakHasIncident = 1;
       }
-      officialDaysByMonth.get(bucket.key)!.add(day);
-      officialDayKeys.add(dayKey(year, month, day));
 
       const end = incident.resolvedAt ?? (incident.isActive ? now : null);
       if (end) {
-        accumulateServiceOverlap(incident.timestamp, end, (key, svc, peak) => {
-          const b = monthByKey.get(key);
+        accumulateServiceOverlap(incident.timestamp, end, (k, svc, overlap) => {
+          const b = dayByKey.get(k);
           if (!b) return;
           b.downtimeMinutes += svc;
-          b.peakDowntimeMinutes += peak;
+          b.peakOverlapMinutes += overlap;
+          if (peak) b.peakDowntimeMinutes += svc;
         });
       }
       if (incident.resolvedAt) {
@@ -264,6 +350,10 @@ async function computeMonths(
         if (rawMinutes > 0) {
           bucket.mttrTotalMinutes += rawMinutes;
           bucket.mttrSampleSize++;
+          if (peak) {
+            bucket.peakMttrTotalMinutes += rawMinutes;
+            bucket.peakMttrSampleSize++;
+          }
         }
       }
     }
@@ -276,8 +366,8 @@ async function computeMonths(
     const start = data.startDate?.toDate() as Date | undefined;
     const end = data.endDate?.toDate() as Date | undefined;
     if (!start || !end) continue;
-    accumulateServiceOverlap(start, end, (key, svc) => {
-      const b = monthByKey.get(key);
+    accumulateServiceOverlap(start, end, (k, svc) => {
+      const b = dayByKey.get(k);
       if (b) b.maintenanceMinutes += svc;
     });
   }
@@ -287,39 +377,100 @@ async function computeMonths(
   // incident. One inferred disruption per day max, plus 60 min of downtime
   // per such hour. Kept separate from the official figures so the client
   // can toggle them.
-  const inferredDaysByMonth = new Map<string, Set<number>>();
-
   for (const doc of reportsByHourSnap.docs) {
     const count = (doc.data().count as number) || 0;
     if (count <= COMMUNITY_REPORTS_HOURLY_THRESHOLD) continue;
 
     const hour = new Date(doc.id);
     if (isNaN(hour.getTime())) continue;
-    const { year, month, day } = torontoParts(hour);
-    const bucket = monthByKey.get(monthKey(year, month));
+    const p = torontoParts(hour);
+    const key = dayKey(p.year, p.month, p.day);
+    const bucket = dayByKey.get(key);
     if (!bucket) continue;
 
     // Already covered by an official incident that day — don't double count.
-    if (officialDayKeys.has(dayKey(year, month, day))) continue;
+    if (officialDayKeys.has(key)) continue;
 
-    if (!inferredDaysByMonth.has(bucket.key)) {
-      inferredDaysByMonth.set(bucket.key, new Set());
-    }
-    inferredDaysByMonth.get(bucket.key)!.add(day);
+    bucket.inferred = 1;
     bucket.inferredDowntimeMinutes += 60;
+    if (isPeakInstant(hour)) {
+      bucket.peakInferred = 1;
+      bucket.peakInferredDowntimeMinutes += 60;
+    }
   }
 
-  for (const bucket of months) {
-    bucket.daysWithIncidents = officialDaysByMonth.get(bucket.key)?.size ?? 0;
-    bucket.inferredDisruptions = inferredDaysByMonth.get(bucket.key)?.size ?? 0;
+  for (const bucket of days) {
     bucket.downtimeMinutes = Math.round(bucket.downtimeMinutes);
+    bucket.peakOverlapMinutes = Math.round(bucket.peakOverlapMinutes);
     bucket.peakDowntimeMinutes = Math.round(bucket.peakDowntimeMinutes);
     bucket.maintenanceMinutes = Math.round(bucket.maintenanceMinutes);
     bucket.mttrTotalMinutes = Math.round(bucket.mttrTotalMinutes * 10) / 10;
+    bucket.peakMttrTotalMinutes =
+      Math.round(bucket.peakMttrTotalMinutes * 10) / 10;
   }
 
-  return months;
+  return days;
 }
+
+/** Metrics for one day under the given slot filter. */
+function pickDay(d: DayStats, slot: StatsSlot) {
+  if (slot === "peak") {
+    return {
+      incidents: d.peakIncidents,
+      byType: d.peakByType,
+      byCause: d.peakByCause,
+      downtimeMinutes: d.peakDowntimeMinutes,
+      hasIncident: d.peakHasIncident,
+      mttrTotalMinutes: d.peakMttrTotalMinutes,
+      mttrSampleSize: d.peakMttrSampleSize,
+      inferred: d.peakInferred,
+      inferredDowntimeMinutes: d.peakInferredDowntimeMinutes,
+    };
+  }
+  if (slot === "offpeak") {
+    const sub = (
+      a: MonthlyStatsMonth["byType"],
+      b: MonthlyStatsMonth["byType"]
+    ): MonthlyStatsMonth["byType"] => ({
+      panne: a.panne - b.panne,
+      perturbation: a.perturbation - b.perturbation,
+      deviation: a.deviation - b.deviation,
+      maintenance: a.maintenance - b.maintenance,
+    });
+    const subCause = (a: CauseBreakdown, b: CauseBreakdown): CauseBreakdown => {
+      const out = emptyCauseBreakdown();
+      for (const k of Object.keys(out) as IncidentCause[]) out[k] = a[k] - b[k];
+      return out;
+    };
+    return {
+      incidents: d.incidents - d.peakIncidents,
+      byType: sub(d.byType, d.peakByType),
+      byCause: subCause(d.byCause, d.peakByCause),
+      downtimeMinutes: d.downtimeMinutes - d.peakDowntimeMinutes,
+      hasIncident: d.incidents - d.peakIncidents > 0 ? 1 : 0,
+      mttrTotalMinutes: d.mttrTotalMinutes - d.peakMttrTotalMinutes,
+      mttrSampleSize: d.mttrSampleSize - d.peakMttrSampleSize,
+      inferred: d.inferred - d.peakInferred > 0 ? 1 : 0,
+      inferredDowntimeMinutes:
+        d.inferredDowntimeMinutes - d.peakInferredDowntimeMinutes,
+    };
+  }
+  return {
+    incidents: d.incidents,
+    byType: d.byType,
+    byCause: d.byCause,
+    downtimeMinutes: d.downtimeMinutes,
+    hasIncident: d.hasIncident,
+    mttrTotalMinutes: d.mttrTotalMinutes,
+    mttrSampleSize: d.mttrSampleSize,
+    inferred: d.inferred,
+    inferredDowntimeMinutes: d.inferredDowntimeMinutes,
+  };
+}
+
+const VALID_RANGES: readonly StatsRange[] = ["30", "90", "365"];
+const VALID_SLOTS: readonly StatsSlot[] = ["all", "peak", "offpeak"];
+const RANGE_DAYS: Record<StatsRange, number> = { "30": 30, "90": 90, "365": 365 };
 
 export async function GET(request: NextRequest) {
   try {
@@ -330,14 +481,21 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const params = request.nextUrl.searchParams;
+    const rangeParam = params.get("range") as StatsRange | null;
+    const slotParam = params.get("slot") as StatsSlot | null;
+    const range: StatsRange = VALID_RANGES.includes(rangeParam!)
+      ? rangeParam!
+      : "365";
+    const slot: StatsSlot = VALID_SLOTS.includes(slotParam!) ? slotParam! : "all";
+
     const db = getDb();
     const now = new Date();
-    const current = torontoParts(now);
-    const currentIdx = monthIndex(current.year, current.month);
-    const currentKey = monthKey(current.year, current.month);
+    const today = torontoParts(now);
+    const todayKey = dayKey(today.year, today.month, today.day);
+    const yesterdayKey = shiftDayKey(todayKey, -1);
 
-    // Data only exists since the service started tracking; the displayed
-    // window is the shorter of 12 months and the months since the first record.
+    // Data only exists since the service started tracking.
     const earliestSnap = await db
       .collection(COLLECTIONS.INCIDENTS)
       .orderBy("timestamp", "asc")
@@ -346,119 +504,173 @@ export async function GET(request: NextRequest) {
     const earliest = earliestSnap.docs[0]?.data().timestamp?.toDate() as
       | Date
       | undefined;
-    let startIdx = currentIdx - 11;
+    let dataStartKey = shiftDayKey(todayKey, -364);
     if (earliest) {
       const p = torontoParts(earliest);
-      startIdx = Math.max(startIdx, monthIndex(p.year, p.month));
+      dataStartKey = [dataStartKey, dayKey(p.year, p.month, p.day)].sort()[1];
     }
 
-    // Past months are finalized: read the stored aggregates and backfill any
-    // that are missing (first call, or right after a month rollover).
-    const storedByKey = new Map<string, StoredMonth>();
+    const rangeStartKey = [
+      dataStartKey,
+      shiftDayKey(todayKey, -(RANGE_DAYS[range] - 1)),
+    ].sort()[1];
+
+    // Past days are finalized: read the stored aggregates and backfill any
+    // that are missing (first call, or right after midnight).
+    const dayByKey = new Map<string, DayStats>();
     try {
-      const storedSnap = await db.collection(COLLECTIONS.STATS_MONTHS).get();
+      const storedSnap = await db
+        .collection(COLLECTIONS.STATS_DAYS)
+        .where(FieldPath.documentId(), ">=", rangeStartKey)
+        .get();
       for (const doc of storedSnap.docs) {
-        // finalizedAt is storage metadata, not part of the payload.
+        // finalizedAt is storage metadata, not part of the aggregate.
         const data = doc.data();
         delete data.finalizedAt;
-        storedByKey.set(doc.id, data as StoredMonth);
+        dayByKey.set(doc.id, data as DayStats);
       }
     } catch (cacheError) {
-      console.warn("Monthly stats: stored months read failed:", cacheError);
+      console.warn("Daily stats: stored days read failed:", cacheError);
     }
 
-    const missingIdxs: number[] = [];
-    for (let idx = startIdx; idx < currentIdx; idx++) {
-      const key = monthKey(Math.floor(idx / 12), (idx % 12) + 1);
-      if (!storedByKey.has(key)) missingIdxs.push(idx);
+    const missingKeys: string[] = [];
+    for (let key = rangeStartKey; key <= yesterdayKey; key = nextDayKey(key)) {
+      if (!dayByKey.has(key)) missingKeys.push(key);
     }
 
-    if (missingIdxs.length > 0) {
-      const computed = await computeMonths(db, now, missingIdxs[0], currentIdx - 1);
-      for (const month of computed) {
-        if (storedByKey.has(month.key)) continue; // already finalized
-        storedByKey.set(month.key, month);
+    if (missingKeys.length > 0) {
+      const computed = await computeDays(db, now, missingKeys[0], yesterdayKey);
+      for (const day of computed) {
+        if (dayByKey.has(day.dayKey)) continue; // already finalized
+        dayByKey.set(day.dayKey, day);
         try {
           await db
-            .collection(COLLECTIONS.STATS_MONTHS)
-            .doc(month.key)
-            .set({ ...month, finalizedAt: now });
+            .collection(COLLECTIONS.STATS_DAYS)
+            .doc(day.dayKey)
+            .set({ ...day, finalizedAt: now });
         } catch (cacheError) {
-          console.warn(`Monthly stats: failed to store ${month.key}:`, cacheError);
+          console.warn(`Daily stats: failed to store ${day.dayKey}:`, cacheError);
         }
       }
     }
 
-    // Current month: still changing, so reuse a short-lived cached aggregate.
+    // Current day: still changing, so reuse a short-lived cached aggregate.
     const currentCacheRef = db
       .collection(COLLECTIONS.STATS)
-      .doc(CURRENT_MONTH_STATS_DOC_ID);
-    let currentMonth: StoredMonth | null = null;
+      .doc(CURRENT_DAY_STATS_DOC_ID);
+    let currentDay: DayStats | null = null;
     try {
       const cached = await currentCacheRef.get();
       const computedAt = cached.data()?.computedAt?.toDate?.() as
         | Date
         | undefined;
-      const month = cached.data()?.month as StoredMonth | undefined;
+      const day = cached.data()?.day as DayStats | undefined;
       if (
         computedAt &&
-        month?.key === currentKey &&
-        now.getTime() - computedAt.getTime() < CURRENT_MONTH_CACHE_TTL_MS
+        day?.dayKey === todayKey &&
+        now.getTime() - computedAt.getTime() < CURRENT_DAY_CACHE_TTL_MS
       ) {
-        currentMonth = month;
+        currentDay = day;
       }
     } catch (cacheError) {
-      console.warn("Monthly stats: current month cache read failed:", cacheError);
+      console.warn("Daily stats: current day cache read failed:", cacheError);
     }
 
-    if (!currentMonth) {
-      [currentMonth] = await computeMonths(db, now, currentIdx, currentIdx);
+    if (!currentDay) {
+      [currentDay] = await computeDays(db, now, todayKey, todayKey);
       try {
-        await currentCacheRef.set({ computedAt: now, month: currentMonth });
+        await currentCacheRef.set({ computedAt: now, day: currentDay });
       } catch (cacheError) {
-        console.warn("Monthly stats: current month cache write failed:", cacheError);
+        console.warn("Daily stats: current day cache write failed:", cacheError);
       }
     }
+    dayByKey.set(todayKey, currentDay);
 
-    // Assemble the response: stored past months + current month, totals derived
-    // by summing. Internal MTTR accumulators are summed but not exposed per month.
-    const months: MonthlyStatsMonth[] = [];
+    // Assemble: stored days in range + current day, slot filter applied.
+    const days = [...dayByKey.values()]
+      .filter((d) => d.dayKey >= rangeStartKey && d.dayKey <= todayKey)
+      .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+
+    const byCause = emptyCauseBreakdown();
+    const monthAcc = new Map<string, MonthlyStatsMonth>();
+    let incidents = 0;
+    let inferredDisruptions = 0;
+    let downtimeMinutes = 0;
+    let inferredDowntimeMinutes = 0;
+    let peakDowntimeMinutes = 0;
+    let serviceMinutes = 0;
+    let maintenanceMinutes = 0;
+    let daysWithIncidents = 0;
     let mttrTotalMinutes = 0;
     let mttrSampleSize = 0;
 
-    for (let idx = startIdx; idx <= currentIdx; idx++) {
-      const key = monthKey(Math.floor(idx / 12), (idx % 12) + 1);
-      const stored =
-        idx === currentIdx ? currentMonth : storedByKey.get(key);
-      if (!stored) continue;
-      const { mttrTotalMinutes: mTotal, mttrSampleSize: mCount, ...month } = stored;
-      mttrTotalMinutes += mTotal ?? 0;
-      mttrSampleSize += mCount ?? 0;
-      months.push(month);
+    for (const day of days) {
+      const p = pickDay(day, slot);
+
+      incidents += p.incidents;
+      inferredDisruptions += p.inferred;
+      downtimeMinutes += p.downtimeMinutes;
+      inferredDowntimeMinutes += p.inferredDowntimeMinutes;
+      peakDowntimeMinutes += day.peakOverlapMinutes;
+      serviceMinutes += day.serviceMinutes;
+      maintenanceMinutes += day.maintenanceMinutes;
+      daysWithIncidents += p.hasIncident;
+      mttrTotalMinutes += p.mttrTotalMinutes;
+      mttrSampleSize += p.mttrSampleSize;
+      for (const k of Object.keys(byCause) as IncidentCause[]) {
+        byCause[k] += p.byCause[k];
+      }
+
+      let month = monthAcc.get(day.monthKey);
+      if (!month) {
+        const [y, m] = day.monthKey.split("-").map(Number);
+        month = {
+          key: day.monthKey,
+          year: y,
+          month: m,
+          daysInPeriod: 0,
+          daysWithIncidents: 0,
+          total: 0,
+          byType: emptyTypeBreakdown(),
+          downtimeMinutes: 0,
+          peakDowntimeMinutes: 0,
+          serviceMinutes: 0,
+          maintenanceMinutes: 0,
+          inferredDisruptions: 0,
+          inferredDowntimeMinutes: 0,
+        };
+        monthAcc.set(day.monthKey, month);
+      }
+      month.daysInPeriod++;
+      month.daysWithIncidents += p.hasIncident;
+      month.total +=
+        p.byType.panne + p.byType.perturbation + p.byType.deviation + p.byType.maintenance;
+      month.byType.panne += p.byType.panne;
+      month.byType.perturbation += p.byType.perturbation;
+      month.byType.deviation += p.byType.deviation;
+      month.byType.maintenance += p.byType.maintenance;
+      month.downtimeMinutes += p.downtimeMinutes;
+      month.peakDowntimeMinutes += day.peakOverlapMinutes;
+      month.serviceMinutes += day.serviceMinutes;
+      month.maintenanceMinutes += day.maintenanceMinutes;
+      month.inferredDisruptions += p.inferred;
+      month.inferredDowntimeMinutes += p.inferredDowntimeMinutes;
     }
 
-    const sum = (field: keyof MonthlyStatsMonth) =>
-      months.reduce((acc, m) => acc + (m[field] as number), 0);
-
-    const totalDays = sum("daysInPeriod");
-    const daysWithIncidents = sum("daysWithIncidents");
-    const downtimeMinutes = sum("downtimeMinutes");
-    const serviceMinutes = sum("serviceMinutes");
-    const maintenanceMinutes = sum("maintenanceMinutes");
+    const months = [...monthAcc.values()].sort((a, b) =>
+      a.key.localeCompare(b.key)
+    );
+    const totalDays = days.length;
     const availableMinutes = Math.max(1, serviceMinutes - maintenanceMinutes);
 
     const response: MonthlyStatsResponse = {
       months,
       totals: {
-        incidents: months.reduce(
-          (acc, m) =>
-            acc + m.byType.panne + m.byType.perturbation + m.byType.deviation,
-          0
-        ),
-        inferredDisruptions: sum("inferredDisruptions"),
+        incidents,
+        inferredDisruptions,
         downtimeMinutes,
-        inferredDowntimeMinutes: sum("inferredDowntimeMinutes"),
-        peakDowntimeMinutes: sum("peakDowntimeMinutes"),
+        inferredDowntimeMinutes,
+        peakDowntimeMinutes,
         serviceMinutes,
         maintenanceMinutes,
         availabilityPct:
@@ -477,6 +689,9 @@ export async function GET(request: NextRequest) {
               ) / 10
             : 100,
       },
+      byCause,
+      range,
+      slot,
     };
 
     return NextResponse.json(response, {

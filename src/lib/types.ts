@@ -1,5 +1,20 @@
 export type Locale = "fr" | "en";
 
+export type IncidentCause =
+  | "signalisation"
+  | "portes"
+  | "meteo"
+  | "alimentation"
+  | "materiel_roulant"
+  | "autre";
+
+export type CauseBreakdown = Record<IncidentCause, number>;
+
+/** Date-range filter for the stats page (days). */
+export type StatsRange = "30" | "90" | "365";
+/** Time-slot filter for the stats page. */
+export type StatsSlot = "all" | "peak" | "offpeak";
+
 export type Line = "a1" | "a3" | "a4";
 
 export type GlobalStatus = "ok" | "perturbation" | "panne" | "maintenance" | "manyReports";
@@ -173,7 +188,7 @@ export interface MonthlyStatsMonth {
 
 export interface MonthlyStatsResponse {
   /** Chronological buckets (oldest first), ending with the current month. Starts
-   * at the first month with data, at most 12 buckets. */
+   * at the first month with data, at most 12 buckets. Reflects the range/slot filters. */
   months: MonthlyStatsMonth[];
   totals: {
     /** Service-affecting incidents over the whole period (maintenance excluded). */
@@ -184,7 +199,7 @@ export interface MonthlyStatsResponse {
     downtimeMinutes: number;
     /** Inferred downtime (60 min per threshold hour), in minutes. */
     inferredDowntimeMinutes: number;
-    /** Official downtime during weekday rush hours, in minutes. */
+    /** Official downtime minutes falling within weekday rush-hour windows. */
     peakDowntimeMinutes: number;
     /** Scheduled service time over the whole period, in minutes. */
     serviceMinutes: number;
@@ -204,6 +219,11 @@ export interface MonthlyStatsResponse {
     /** % of days without an official service-affecting incident, one decimal. */
     reliabilityPct: number;
   };
+  /** Service-affecting incidents by reported cause, over the selected filters. */
+  byCause: CauseBreakdown;
+  /** Applied filters (echoed). */
+  range: StatsRange;
+  slot: StatsSlot;
 }
 
 export interface NotificationTimeslot {

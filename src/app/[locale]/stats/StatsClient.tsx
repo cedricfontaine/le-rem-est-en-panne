@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
-import type { MonthlyStatsMonth, MonthlyStatsResponse } from "@/lib/types";
+import type {
+  IncidentCause,
+  MonthlyStatsMonth,
+  MonthlyStatsResponse,
+  StatsRange,
+  StatsSlot,
+} from "@/lib/types";
 
 const BAR_COLORS = {
   panne: "bg-rem-red",
@@ -12,7 +18,32 @@ const BAR_COLORS = {
   maintenance: "bg-gray-400",
 } as const;
 
+const TYPE_HEX = {
+  panne: "#DC2626",
+  perturbation: "#F59E0B",
+  deviation: "#0072BC",
+  maintenance: "#9CA3AF",
+} as const;
+
 const INFERRED_BAR_COLOR = "bg-purple-400";
+
+const CAUSE_ORDER: IncidentCause[] = [
+  "materiel_roulant",
+  "signalisation",
+  "portes",
+  "meteo",
+  "alimentation",
+  "autre",
+];
+
+const CAUSE_COLORS: Record<IncidentCause, string> = {
+  materiel_roulant: "bg-rose-500",
+  signalisation: "bg-sky-500",
+  portes: "bg-amber-600",
+  meteo: "bg-cyan-400",
+  alimentation: "bg-yellow-400",
+  autre: "bg-gray-400",
+};
 
 type ChartType = keyof typeof BAR_COLORS;
 const CHART_ORDER: ChartType[] = [
@@ -61,15 +92,75 @@ function availabilityColor(pct: number): string {
   return "text-rem-red";
 }
 
-export default function StatsClient({ stats }: Props) {
+function FilterGroup<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: [T, string][];
+  value: T;
+  onChange: (_value: T) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-xs font-medium text-gray-500">{label}</span>
+      <div className="inline-flex bg-gray-100 rounded-lg p-0.5">
+        {options.map(([optionValue, optionLabel]) => (
+          <button
+            key={optionValue}
+            onClick={() => onChange(optionValue)}
+            className={`px-3 py-1 text-xs rounded-md transition-colors ${
+              value === optionValue
+                ? "bg-white shadow-sm font-semibold text-gray-900"
+                : "text-gray-500 hover:text-gray-800"
+            }`}
+          >
+            {optionLabel}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function StatsClient({ stats: initialStats }: Props) {
   const t = useTranslations("stats");
   const th = useTranslations("history");
   const locale = useLocale();
   const localeTag = locale === "fr" ? "fr-CA" : "en-CA";
   const [showInferred, setShowInferred] = useState(false);
+  const [range, setRange] = useState<StatsRange>("365");
+  const [slot, setSlot] = useState<StatsSlot>("all");
+  const [stats, setStats] = useState(initialStats);
+  const [loading, setLoading] = useState(false);
+
+  // Refetch when a filter leaves the default view (the SSR payload covers it).
+  useEffect(() => {
+    if (range === "365" && slot === "all") {
+      setStats(initialStats);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    fetch(`/api/stats/monthly?range=${range}&slot=${slot}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled) {
+          setStats(json);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [range, slot, initialStats]);
 
   const totals = stats?.totals;
-  const monthCount = stats?.months.length ?? 12;
 
   // Figures for the current view (official only, or including inferred disruptions).
   const inferredMin = showInferred ? totals?.inferredDowntimeMinutes ?? 0 : 0;
@@ -107,6 +198,23 @@ export default function StatsClient({ stats }: Props) {
 
   const maxValue = stats ? Math.max(1, ...stats.months.map(monthTotal)) : 1;
 
+  // Type breakdown for the donut (sums over the filtered months).
+  const typeTotals = CHART_ORDER.map((type) => ({
+    type,
+    count:
+      stats?.months.reduce((acc, m) => acc + m.byType[type], 0) ?? 0,
+  }));
+  const typeGrandTotal = typeTotals.reduce((acc, s) => acc + s.count, 0);
+
+  const causeEntries = stats
+    ? CAUSE_ORDER.map((cause) => ({
+        cause,
+        count: stats.byCause[cause] ?? 0,
+      })).filter((e) => e.count > 0)
+    : [];
+  const causeGrandTotal = causeEntries.reduce((acc, e) => acc + e.count, 0);
+  const causeMax = Math.max(1, ...causeEntries.map((e) => e.count));
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200">
@@ -128,17 +236,39 @@ export default function StatsClient({ stats }: Props) {
             {t("title")}
           </h1>
           <p className="text-gray-600">{t("subtitle")}</p>
-          {stats && (
-            <label className="mt-3 inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={showInferred}
-                onChange={(e) => setShowInferred(e.target.checked)}
-                className="w-4 h-4 accent-emerald-600"
-              />
-              {t("showInferred")}
-            </label>
-          )}
+          <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <FilterGroup<StatsRange>
+              label={t("rangeLabel")}
+              options={[
+                ["30", t("range30")],
+                ["90", t("range90")],
+                ["365", t("range365")],
+              ]}
+              value={range}
+              onChange={setRange}
+            />
+            <FilterGroup<StatsSlot>
+              label={t("slotLabel")}
+              options={[
+                ["all", t("slotAll")],
+                ["peak", t("slotPeak")],
+                ["offpeak", t("slotOffpeak")],
+              ]}
+              value={slot}
+              onChange={setSlot}
+            />
+            {stats && (
+              <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showInferred}
+                  onChange={(e) => setShowInferred(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-600"
+                />
+                {t("showInferred")}
+              </label>
+            )}
+          </div>
         </div>
 
         {!stats ? (
@@ -146,7 +276,9 @@ export default function StatsClient({ stats }: Props) {
             {t("error")}
           </div>
         ) : (
-          <>
+          <div
+            className={`space-y-6 transition-opacity ${loading ? "opacity-50 pointer-events-none" : ""}`}
+          >
             {/* Availability hero (duration-based) */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 text-center">
               <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">
@@ -268,6 +400,126 @@ export default function StatsClient({ stats }: Props) {
               </div>
             </div>
 
+            {/* Breakdown by type and cause */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="bg-gray-50 px-5 py-3 border-b border-gray-100">
+                <h2 className="font-semibold text-gray-900">
+                  {t("breakdownTitle")}
+                </h2>
+              </div>
+              <div className="p-5 grid gap-6 sm:grid-cols-2">
+                {/* Donut by type */}
+                <div>
+                  <h3 className="text-sm font-medium text-gray-700 mb-3">
+                    {t("byTypeTitle")}
+                  </h3>
+                  {typeGrandTotal === 0 ? (
+                    <p className="text-sm text-gray-400">{t("noData")}</p>
+                  ) : (
+                    <div className="flex items-center gap-4">
+                      <svg viewBox="0 0 42 42" className="w-28 h-28 shrink-0">
+                        <circle
+                          cx="21"
+                          cy="21"
+                          r="15.9155"
+                          fill="none"
+                          stroke="#F3F4F6"
+                          strokeWidth="6"
+                        />
+                        {(() => {
+                          let cumulative = 0;
+                          return typeTotals
+                            .filter((s) => s.count > 0)
+                            .map((s) => {
+                              const pct = (s.count / typeGrandTotal) * 100;
+                              const dashoffset = 25 - cumulative;
+                              cumulative += pct;
+                              return (
+                                <circle
+                                  key={s.type}
+                                  cx="21"
+                                  cy="21"
+                                  r="15.9155"
+                                  fill="none"
+                                  stroke={TYPE_HEX[s.type]}
+                                  strokeWidth="6"
+                                  strokeDasharray={`${pct} ${100 - pct}`}
+                                  strokeDashoffset={dashoffset}
+                                />
+                              );
+                            });
+                        })()}
+                        <text
+                          x="21"
+                          y="21"
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          className="fill-gray-900"
+                          fontSize="8"
+                          fontWeight="700"
+                        >
+                          {typeGrandTotal}
+                        </text>
+                      </svg>
+                      <ul className="space-y-1 text-xs text-gray-600">
+                        {typeTotals
+                          .filter((s) => s.count > 0)
+                          .map((s) => (
+                            <li key={s.type} className="flex items-center gap-1.5">
+                              <span
+                                className={`w-2.5 h-2.5 rounded-sm ${BAR_COLORS[s.type]}`}
+                              />
+                              {th(`types.${s.type}`)}
+                              <span className="text-gray-400">
+                                {s.count} (
+                                {Math.round((s.count / typeGrandTotal) * 100)}
+                                &nbsp;%)
+                              </span>
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+
+                {/* Bars by cause */}
+                <div>
+                  <h3 className="text-sm font-medium text-gray-700 mb-3">
+                    {t("byCauseTitle")}
+                  </h3>
+                  {causeEntries.length === 0 ? (
+                    <p className="text-sm text-gray-400">{t("noData")}</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {causeEntries.map((e) => (
+                        <li key={e.cause} className="text-xs">
+                          <div className="flex items-center justify-between text-gray-600 mb-0.5">
+                            <span className="flex items-center gap-1.5">
+                              <span
+                                className={`w-2.5 h-2.5 rounded-sm ${CAUSE_COLORS[e.cause]}`}
+                              />
+                              {t(`causes.${e.cause}`)}
+                            </span>
+                            <span className="text-gray-400">
+                              {e.count} (
+                              {Math.round((e.count / causeGrandTotal) * 100)}
+                              &nbsp;%)
+                            </span>
+                          </div>
+                          <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${CAUSE_COLORS[e.cause]}`}
+                              style={{ width: `${(e.count / causeMax) * 100}%` }}
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Key figures */}
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
@@ -278,7 +530,7 @@ export default function StatsClient({ stats }: Props) {
                   {t("totalIncidents")}
                 </p>
                 <p className="text-[10px] text-gray-400">
-                  {t("periodSub", { months: monthCount })}
+                  {t("periodSub", { days: totals!.totalDays })}
                 </p>
               </div>
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 text-center">
@@ -351,7 +603,7 @@ export default function StatsClient({ stats }: Props) {
             <p className="text-xs text-gray-500 text-center">
               {t("methodology")}
             </p>
-          </>
+          </div>
         )}
       </main>
     </div>
