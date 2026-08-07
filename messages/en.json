@@ -146,7 +146,6 @@
     "peakDefinition": "weekdays 6:30–9:30, 15:30–18:30",
     "monthlyTitle": "Availability per month",
     "topOutagesTitle": "Longest outages",
-    "topOutagesViewOnX": "View on X",
     "colMonth": "Month",
     "colAvailability": "Availability",
     "colHours": "Effective hours",
