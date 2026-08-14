@@ -187,6 +187,15 @@ export interface MonthlyStatsMonth {
   inferredDowntimeMinutes: number;
 }
 
+/** One alert of a top outage's timeline (updates and recovery notices included). */
+export interface TopOutageEvent {
+  /** Event time, ISO string. */
+  at: string;
+  type: IncidentType;
+  /** Alert text (raw message or description, unsubscribe footer stripped on render). */
+  text: string;
+}
+
 /** One of the longest service-affecting incident chains in the stats window. */
 export interface TopOutage {
   chainId: string;
@@ -200,6 +209,8 @@ export interface TopOutage {
   affectedStations: string[];
   /** Whether the outage was still unresolved when computed. */
   ongoing: boolean;
+  /** Every alert of the chain, chronological, recovery notices included. */
+  events: TopOutageEvent[];
 }
 
 export interface MonthlyStatsResponse {

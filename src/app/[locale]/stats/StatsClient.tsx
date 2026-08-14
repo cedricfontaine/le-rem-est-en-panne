@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
+import { stripUnsubscribeSuffix } from "@/lib/format";
 import type {
   IncidentCause,
   MonthlyStatsMonth,
@@ -98,6 +99,31 @@ function outageDateLabel(iso: string, localeTag: string): string {
     year: "numeric",
     timeZone: "America/Toronto",
   }).format(new Date(iso));
+}
+
+/** Dot color for a timeline event (recovery notices in green). */
+const EVENT_DOT_COLORS: Record<string, string> = {
+  ...BAR_COLORS,
+  reprise: "bg-rem-green",
+  reprise_graduelle: "bg-rem-green",
+};
+
+/** "16 h 29" for same-day events, "18 juill. 2026, 1 h 00" when the event
+ * falls on a different day than the chain start. */
+function eventTimeLabel(
+  iso: string,
+  chainStartIso: string,
+  localeTag: string
+): string {
+  const time = new Intl.DateTimeFormat(localeTag, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "America/Toronto",
+  }).format(new Date(iso));
+  if (outageDateLabel(iso, localeTag) === outageDateLabel(chainStartIso, localeTag)) {
+    return time;
+  }
+  return `${outageDateLabel(iso, localeTag)}, ${time}`;
 }
 
 function availabilityColor(pct: number): string {
@@ -679,6 +705,26 @@ export default function StatsClient({ stats: initialStats }: Props) {
                         <p className="mt-0.5 text-xs text-gray-500 line-clamp-2">
                           {o.description}
                         </p>
+                        {o.events.length > 1 && (
+                          <ol className="mt-2 ml-1 space-y-1.5 border-l-2 border-gray-200 pl-3">
+                            {o.events.map((e, j) => (
+                              <li key={j} className="relative text-xs">
+                                <span
+                                  className={`absolute -left-[17px] top-1 h-2 w-2 rounded-full ${EVENT_DOT_COLORS[e.type] ?? "bg-gray-400"}`}
+                                />
+                                <span className="font-medium text-gray-600">
+                                  {eventTimeLabel(e.at, o.start, localeTag)}
+                                </span>{" "}
+                                <span className="text-gray-400">
+                                  · {th(`types.${e.type}`)}
+                                </span>
+                                <span className="block text-gray-500 line-clamp-2">
+                                  {stripUnsubscribeSuffix(e.text)}
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
                       </div>
                     </li>
                   ))}

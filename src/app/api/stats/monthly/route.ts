@@ -37,7 +37,7 @@ const COMMUNITY_REPORTS_HOURLY_THRESHOLD = 3;
 
 /** Bump when the day-aggregate computation changes; stored docs with an older
  * version are recomputed once instead of being treated as final. */
-const DAY_STATS_SCHEMA_VERSION = 3;
+const DAY_STATS_SCHEMA_VERSION = 4;
 
 /** Daily service window in Toronto local time: first departures ~5:30 a.m.,
  * last departures ~12:30-1:20 a.m. (https://rem.info/en/travelling/hours-of-service). */
@@ -291,8 +291,10 @@ async function computeDays(
   const dayByKey = new Map(days.map((d) => [d.dayKey, d]));
 
   // Skip recovery notices, then deduplicate successive updates of the same
-  // incident chain (keep the latest event), like the public history does.
-  const byChain = new Map<string, Incident>();
+  // incident chain: keep the latest event (type, cause, day bucket, like the
+  // public history) plus the chain's first alert, so durations are measured
+  // from the first alert to the resolution — not from the last update.
+  const byChain = new Map<string, { latest: Incident; start: Date }>();
   for (const doc of snap.docs) {
     const data = doc.data();
     if (data.type === "reprise" || data.type === "reprise_graduelle") continue;
@@ -310,14 +312,24 @@ async function computeDays(
       chainId: data.chainId ?? doc.id,
     };
     const existing = byChain.get(incident.chainId!);
-    if (!existing || incident.timestamp > existing.timestamp) {
-      byChain.set(incident.chainId!, incident);
+    if (!existing) {
+      byChain.set(incident.chainId!, {
+        latest: incident,
+        start: incident.timestamp,
+      });
+    } else {
+      if (incident.timestamp > existing.latest.timestamp) {
+        existing.latest = incident;
+      }
+      if (incident.timestamp < existing.start) {
+        existing.start = incident.timestamp;
+      }
     }
   }
 
   const officialDayKeys = new Set<string>();
 
-  for (const incident of byChain.values()) {
+  for (const { latest: incident, start } of byChain.values()) {
     const p = torontoParts(incident.timestamp);
     const key = dayKey(p.year, p.month, p.day);
     const bucket = dayByKey.get(key);
@@ -327,12 +339,12 @@ async function computeDays(
     const end = incident.resolvedAt ?? (incident.isActive ? now : null);
 
     // Peak classification: the chain counts toward rush hours when its
-    // duration overlaps a peak window, wherever it started, and only the
-    // overlapping minutes count as peak downtime. When the end is unknown,
-    // fall back to the start-time convention.
+    // duration (first alert → resolution) overlaps a peak window, wherever it
+    // started, and only the overlapping minutes count as peak downtime. When
+    // the end is unknown, fall back to the start-time convention.
     let peakOverlapTotal = 0;
     if (end) {
-      accumulateServiceOverlap(incident.timestamp, end, (k, svc, overlap) => {
+      accumulateServiceOverlap(start, end, (k, svc, overlap) => {
         peakOverlapTotal += overlap;
         if (!SERVICE_TYPES.includes(incident.type)) return;
         const b = dayByKey.get(k);
@@ -342,9 +354,7 @@ async function computeDays(
         b.peakDowntimeMinutes += overlap;
       });
     }
-    const peak = end
-      ? peakOverlapTotal > 0
-      : isPeakInstant(incident.timestamp);
+    const peak = end ? peakOverlapTotal > 0 : isPeakInstant(start);
 
     bucket.byType[type]++;
     if (peak) bucket.peakByType[type]++;
@@ -363,7 +373,7 @@ async function computeDays(
 
       if (incident.resolvedAt) {
         const rawMinutes =
-          (incident.resolvedAt.getTime() - incident.timestamp.getTime()) / 60000;
+          (incident.resolvedAt.getTime() - start.getTime()) / 60000;
         if (rawMinutes > 0) {
           bucket.mttrTotalMinutes += rawMinutes;
           bucket.mttrSampleSize++;
@@ -546,7 +556,9 @@ const RANGE_DAYS: Record<StatsRange, number> = { "30": 30, "90": 90, "365": 365 
 /** The 5 longest service-affecting chains since fromDayKey, measured from the
  * first alert to the resolution (needs incident-level data; day aggregates
  * only keep sums). The slot filter classifies chains by whether their
- * duration overlaps a rush-hour window, like the rest of the page. */
+ * duration overlaps a rush-hour window, like the rest of the page. Each
+ * outage carries its full timeline: every chain update plus the recovery
+ * notices linked by resolvedByIncidentId. */
 async function computeTopOutages(
   db: Firestore,
   now: Date,
@@ -561,6 +573,15 @@ async function computeTopOutages(
     .orderBy("timestamp", "desc")
     .get();
 
+  interface ChainEvent {
+    at: Date;
+    type: string;
+    text: string;
+  }
+  interface Notice extends ChainEvent {
+    sections: string[];
+    networkWide: boolean;
+  }
   interface Chain {
     start: Date;
     latestTs: Date;
@@ -570,27 +591,54 @@ async function computeTopOutages(
     affectedStations: string[];
     resolvedAt: Date | null;
     active: boolean;
+    events: ChainEvent[];
+    /** Union of member sections, for matching recovery notices. */
+    sections: Set<string>;
+    networkWide: boolean;
   }
+  // Recovery notices (reprise / reprise_graduelle) live outside the chains and
+  // historical docs rarely carry resolvedByIncidentId, so they are matched to
+  // chains by time window + scope below.
+  const notices: Notice[] = [];
   const chains = new Map<string, Chain>();
   for (const doc of snap.docs) {
     const data = doc.data();
-    // Skips reprise/maintenance notices; updates of a chain are merged below.
-    if (!SERVICE_TYPES.includes(data.type)) continue;
     const ts = data.timestamp?.toDate?.() as Date | undefined;
     if (!ts) continue;
-    const id = (data.chainId as string | undefined) ?? doc.id;
     const raw = (data.rawMessage as string) || "";
     const desc = (data.description as string) || "";
-    const chain = chains.get(id) ?? {
+    const stations = (data.affectedStations as string[]) || [];
+    if (data.type === "reprise" || data.type === "reprise_graduelle") {
+      notices.push({
+        at: ts,
+        type: data.type,
+        text: desc || raw,
+        sections: (data.affectedSections as string[]) || [],
+        networkWide: stations.length === 0,
+      });
+      continue;
+    }
+    // Skips maintenance notices; updates of a chain are merged below.
+    if (!SERVICE_TYPES.includes(data.type)) continue;
+    const id = (data.chainId as string | undefined) ?? doc.id;
+    const chain: Chain = chains.get(id) ?? {
       start: ts,
       latestTs: ts,
       type: data.type,
       causeText: raw || desc,
       description: desc || raw,
-      affectedStations: (data.affectedStations as string[]) || [],
+      affectedStations: stations,
       resolvedAt: null,
       active: false,
+      events: [],
+      sections: new Set<string>(),
+      networkWide: false,
     };
+    chain.events.push({ at: ts, type: data.type, text: desc || raw });
+    for (const s of (data.affectedSections as string[]) || []) {
+      chain.sections.add(s);
+    }
+    if (stations.length === 0) chain.networkWide = true;
     if (ts < chain.start) chain.start = ts;
     if (ts >= chain.latestTs) {
       // The latest update carries the final type, text and status.
@@ -625,6 +673,22 @@ async function computeTopOutages(
     if (slot === "offpeak" && peakOverlapMinutes > 0) continue;
     const durationMinutes = (end.getTime() - chain.start.getTime()) / 60000;
     if (durationMinutes <= 0) continue;
+    // Attach recovery notices: same scope, timestamped between the first
+    // alert and shortly after the resolution.
+    const graceEndMs = end.getTime() + 15 * 60000;
+    const chainNotices = notices.filter((n) => {
+      const t = n.at.getTime();
+      if (t < chain.start.getTime() || t > graceEndMs) return false;
+      const shared = n.sections.some((s) => chain.sections.has(s));
+      return shared || n.networkWide || chain.networkWide;
+    });
+    const events = [...chain.events, ...chainNotices]
+      .sort((a, b) => a.at.getTime() - b.at.getTime())
+      .map((e) => ({
+        at: e.at.toISOString(),
+        type: e.type as TopOutage["type"],
+        text: e.text,
+      }));
     outages.push({
       chainId,
       start: chain.start.toISOString(),
@@ -634,6 +698,7 @@ async function computeTopOutages(
       description: chain.description,
       affectedStations: chain.affectedStations,
       ongoing: !chain.resolvedAt,
+      events,
     });
   }
   return outages
