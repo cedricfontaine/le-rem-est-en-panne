@@ -257,7 +257,45 @@ export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | 
     (data.affectedStations ?? []).forEach((s: string) => activeStationSet.add(s));
   });
 
+  // Most-recent active incident, for chain inheritance (same rule as the
+  // Twilio webhook: a new alert continues the ongoing chain).
+  const activeHead = [...activeSnap.docs].sort((a, b) => {
+    const ta = a.data().timestamp?.toMillis?.() ?? 0;
+    const tb = b.data().timestamp?.toMillis?.() ?? 0;
+    return tb - ta;
+  })[0];
+
   const scrapedIds = new Set(scraped.map((s) => s.externalId));
+
+  // Recent scrape docs for the scraped externalIds, active or not: a doc
+  // superseded by an SMS alert is no longer active but still identifies the
+  // same site-side incident, so a re-created doc must reuse its chain
+  // instead of starting a new one (which would split the outage in stats).
+  const knownChainByExternalId = new Map<string, string>();
+  const knownTsByExternalId = new Map<string, number>();
+  {
+    const recentMs = Date.now() - 48 * 60 * 60 * 1000;
+    const ids = [...scrapedIds].filter((id) => !activeScrapeByExternalId.has(id));
+    for (let i = 0; i < ids.length; i += 30) {
+      const chunk = ids.slice(i, i + 30);
+      if (chunk.length === 0) continue;
+      const snap = await db
+        .collection(COLLECTIONS.INCIDENTS)
+        .where("source", "==", REM_LIVE_SOURCE)
+        .where("externalId", "in", chunk)
+        .get();
+      for (const doc of snap.docs) {
+        const data = doc.data();
+        const ts = data.timestamp?.toMillis?.() ?? 0;
+        if (ts < recentMs) continue; // externalIds may eventually be reused
+        const existingTs = knownTsByExternalId.get(data.externalId) ?? 0;
+        if (ts > existingTs) {
+          knownTsByExternalId.set(data.externalId, ts);
+          knownChainByExternalId.set(data.externalId, data.chainId ?? doc.id);
+        }
+      }
+    }
+  }
 
   const prevStatusDoc = await db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get();
   const prevStatus: GlobalStatus = prevStatusDoc.data()?.globalStatus ?? "ok";
@@ -286,6 +324,18 @@ export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | 
     const type = classifyLiveIncidentType(incident.statusClass, incident.label, incident.details);
     const affectedSections = sectionsForStations(stationIds);
 
+    // Chain: same externalId = same site-side incident → reuse its chain,
+    // even if the previous doc was superseded by an SMS alert. Otherwise a
+    // network-wide alert (no matched station) joins the most recent active
+    // chain, like the Twilio webhook does. Only genuinely new incidents get
+    // a fresh chain.
+    const chainId =
+      knownChainByExternalId.get(incident.externalId) ??
+      (stationIds.length === 0 && activeHead
+        ? activeHead.data().chainId ?? activeHead.id
+        : undefined) ??
+      randomUUID();
+
     const ref = db.collection(COLLECTIONS.INCIDENTS).doc();
     batch.set(ref, {
       rawMessage: `${incident.label}: ${incident.details}`.trim(),
@@ -298,7 +348,7 @@ export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | 
       isActive: true,
       source: REM_LIVE_SOURCE,
       externalId: incident.externalId,
-      chainId: randomUUID(),
+      chainId,
     });
     created++;
     lastAffectedSections = affectedSections;

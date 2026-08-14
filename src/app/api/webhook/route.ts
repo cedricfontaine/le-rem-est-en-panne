@@ -294,8 +294,11 @@ export async function POST(request: NextRequest) {
         // with supersededByIncidentId set, but resolvedAt stays null — it's
         // superseded, not resolved. The cascade in the reprise branch will
         // fill resolvedAt in when the whole chain eventually resolves.
-        // Sections are NOT unioned: the frontend shows only the latest
-        // alert's scope (per user preference).
+        // Other active chains (e.g. a parallel scrape chain for the same
+        // event) are merged into the continued chain: left apart they would
+        // never resolve and would split one outage into several incidents in
+        // the stats. Sections are NOT unioned: the frontend shows only the
+        // latest alert's scope (per user preference).
         const activeIncidentsSnap = await db
           .collection(COLLECTIONS.INCIDENTS)
           .where("isActive", "==", true)
@@ -323,10 +326,41 @@ export async function POST(request: NextRequest) {
               isActive: false,
               supersededByIncidentId: newIncidentRef.id,
               // resolvedAt intentionally left untouched (null).
+              // Non-head active docs join the continued chain.
+              ...(doc.id === head.id ? {} : { chainId }),
             });
           }
+
+          // Merge every member of the other active chains (including their
+          // already-inactive history docs) into the continued chain.
+          const activeIds = new Set(predecessors.map((d) => d.id));
+          const otherChainIds = new Set<string>();
+          for (const doc of predecessors) {
+            const c: string = doc.data().chainId ?? doc.id;
+            if (c !== chainId) otherChainIds.add(c);
+          }
+          const otherChainIdList = [...otherChainIds].filter(
+            // Legacy docs have no chainId field — the `in` query can't match
+            // them, and their active doc was already updated above.
+            (c) => predecessors.some((d) => d.data().chainId === c)
+          );
+          let merged = 0;
+          for (let i = 0; i < otherChainIdList.length; i += 30) {
+            const chunk = otherChainIdList.slice(i, i + 30);
+            if (chunk.length === 0) continue;
+            const membersSnap = await db
+              .collection(COLLECTIONS.INCIDENTS)
+              .where("chainId", "in", chunk)
+              .get();
+            for (const doc of membersSnap.docs) {
+              if (activeIds.has(doc.id)) continue; // already updated above
+              batch.update(doc.ref, { chainId });
+              merged++;
+            }
+          }
           console.log(
-            `Superseded ${predecessors.length} active incident(s) into chain ${chainId}`
+            `Superseded ${predecessors.length} active incident(s) into chain ${chainId}` +
+              (merged > 0 ? ` (merged ${merged} member(s) from superseded chains)` : "")
           );
         } else {
           chainId = randomUUID();
