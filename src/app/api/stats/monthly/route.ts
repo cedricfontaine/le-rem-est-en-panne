@@ -37,7 +37,7 @@ const COMMUNITY_REPORTS_HOURLY_THRESHOLD = 3;
 
 /** Bump when the day-aggregate computation changes; stored docs with an older
  * version are recomputed once instead of being treated as final. */
-const DAY_STATS_SCHEMA_VERSION = 4;
+const DAY_STATS_SCHEMA_VERSION = 6;
 
 /** Daily service window in Toronto local time: first departures ~5:30 a.m.,
  * last departures ~12:30-1:20 a.m. (https://rem.info/en/travelling/hours-of-service). */
@@ -182,6 +182,9 @@ function emptyCauseBreakdown(): CauseBreakdown {
     meteo: 0,
     alimentation: 0,
     materiel_roulant: 0,
+    equipement: 0,
+    technique: 0,
+    externe: 0,
     autre: 0,
   };
 }
@@ -291,10 +294,15 @@ async function computeDays(
   const dayByKey = new Map(days.map((d) => [d.dayKey, d]));
 
   // Skip recovery notices, then deduplicate successive updates of the same
-  // incident chain: keep the latest event (type, cause, day bucket, like the
+  // incident chain: keep the latest event (type, day bucket, like the
   // public history) plus the chain's first alert, so durations are measured
   // from the first alert to the resolution — not from the last update.
-  const byChain = new Map<string, { latest: Incident; start: Date }>();
+  // The cause comes from the latest member that names one: a recovery-period
+  // tail ("Reprise graduelle…") would otherwise mask it as "autre".
+  const byChain = new Map<
+    string,
+    { latest: Incident; start: Date; cause: IncidentCause | null }
+  >();
   for (const doc of snap.docs) {
     const data = doc.data();
     if (data.type === "reprise" || data.type === "reprise_graduelle") continue;
@@ -311,11 +319,17 @@ async function computeDays(
       source: data.source,
       chainId: data.chainId ?? doc.id,
     };
+    // Docs arrive latest-first, so the first non-"autre" cause seen is the
+    // latest member that names one.
+    const memberCause = SERVICE_TYPES.includes(incident.type)
+      ? classifyIncidentCause(incident.rawMessage || incident.description || "")
+      : null;
     const existing = byChain.get(incident.chainId!);
     if (!existing) {
       byChain.set(incident.chainId!, {
         latest: incident,
         start: incident.timestamp,
+        cause: memberCause !== "autre" ? memberCause : null,
       });
     } else {
       if (incident.timestamp > existing.latest.timestamp) {
@@ -324,12 +338,15 @@ async function computeDays(
       if (incident.timestamp < existing.start) {
         existing.start = incident.timestamp;
       }
+      if (existing.cause === null && memberCause !== "autre") {
+        existing.cause = memberCause;
+      }
     }
   }
 
   const officialDayKeys = new Set<string>();
 
-  for (const { latest: incident, start } of byChain.values()) {
+  for (const { latest: incident, start, cause: chainCause } of byChain.values()) {
     const p = torontoParts(incident.timestamp);
     const key = dayKey(p.year, p.month, p.day);
     const bucket = dayByKey.get(key);
@@ -360,7 +377,7 @@ async function computeDays(
     if (peak) bucket.peakByType[type]++;
 
     if (SERVICE_TYPES.includes(incident.type)) {
-      const cause = classifyIncidentCause(incident.rawMessage || incident.description || "");
+      const cause = chainCause ?? "autre";
       bucket.incidents++;
       bucket.byCause[cause]++;
       bucket.hasIncident = 1;
@@ -586,7 +603,8 @@ async function computeTopOutages(
     start: Date;
     latestTs: Date;
     type: string;
-    causeText: string;
+    /** Latest member cause that isn't "autre" (docs arrive latest-first). */
+    cause: IncidentCause | null;
     description: string;
     affectedStations: string[];
     resolvedAt: Date | null;
@@ -625,7 +643,7 @@ async function computeTopOutages(
       start: ts,
       latestTs: ts,
       type: data.type,
-      causeText: raw || desc,
+      cause: null,
       description: desc || raw,
       affectedStations: stations,
       resolvedAt: null,
@@ -634,6 +652,12 @@ async function computeTopOutages(
       sections: new Set<string>(),
       networkWide: false,
     };
+    // Cause: keep the latest member text that names one (docs arrive
+    // latest-first); a recovery-period tail would otherwise mask it.
+    if (chain.cause === null) {
+      const c = classifyIncidentCause(raw || desc);
+      if (c !== "autre") chain.cause = c;
+    }
     chain.events.push({ at: ts, type: data.type, text: desc || raw });
     for (const s of (data.affectedSections as string[]) || []) {
       chain.sections.add(s);
@@ -644,7 +668,6 @@ async function computeTopOutages(
       // The latest update carries the final type, text and status.
       chain.latestTs = ts;
       chain.type = data.type;
-      chain.causeText = raw || desc;
       chain.description = desc || raw;
       chain.affectedStations = (data.affectedStations as string[]) || [];
       chain.active = !!data.isActive;
@@ -694,7 +717,7 @@ async function computeTopOutages(
       start: chain.start.toISOString(),
       durationMinutes: Math.round(durationMinutes),
       type: chain.type as TopOutage["type"],
-      cause: classifyIncidentCause(chain.causeText),
+      cause: chain.cause ?? "autre",
       description: chain.description,
       affectedStations: chain.affectedStations,
       ongoing: !chain.resolvedAt,
