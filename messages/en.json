@@ -137,6 +137,9 @@
       "portes": "Doors",
       "meteo": "Weather",
       "alimentation": "Power supply",
+      "equipement": "Equipment failure",
+      "technique": "Technical issue",
+      "externe": "External cause",
       "autre": "Other"
     },
     "noData": "No incident over the period",

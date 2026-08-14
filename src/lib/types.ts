@@ -6,6 +6,9 @@ export type IncidentCause =
   | "meteo"
   | "alimentation"
   | "materiel_roulant"
+  | "equipement"
+  | "technique"
+  | "externe"
   | "autre";
 
 export type CauseBreakdown = Record<IncidentCause, number>;

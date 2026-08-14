@@ -137,6 +137,9 @@
       "portes": "Portes",
       "meteo": "Météo",
       "alimentation": "Alimentation",
+      "equipement": "Bris d'équipement",
+      "technique": "Problème technique",
+      "externe": "Cause externe",
       "autre": "Autre"
     },
     "noData": "Aucun incident sur la période",

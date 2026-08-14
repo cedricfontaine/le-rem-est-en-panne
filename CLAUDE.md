@@ -2,6 +2,10 @@
 
 Monitor de statut du REM de Montréal. Next.js + TypeScript + Firestore + next-intl, bilingue FR/EN.
 
+## Règles git
+
+- Ne JAMAIS pousser directement sur `main` : toujours créer une branche, pousser celle-ci, et ouvrir une PR.
+
 ## Structure
 
 - Types TypeScript : `src/lib/types.ts`

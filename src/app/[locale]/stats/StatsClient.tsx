@@ -34,6 +34,9 @@ const CAUSE_ORDER: IncidentCause[] = [
   "portes",
   "meteo",
   "alimentation",
+  "equipement",
+  "technique",
+  "externe",
   "autre",
 ];
 
@@ -43,6 +46,9 @@ const CAUSE_COLORS: Record<IncidentCause, string> = {
   portes: "bg-amber-600",
   meteo: "bg-cyan-400",
   alimentation: "bg-yellow-400",
+  equipement: "bg-indigo-500",
+  technique: "bg-violet-400",
+  externe: "bg-orange-500",
   autre: "bg-gray-400",
 };
 
