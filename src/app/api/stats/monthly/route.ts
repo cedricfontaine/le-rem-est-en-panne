@@ -684,7 +684,27 @@ async function computeTopOutages(
     const p = torontoParts(chain.start);
     const startDayKey = dayKey(p.year, p.month, p.day);
     if (startDayKey < fromDayKey) continue;
-    const end = chain.resolvedAt ?? (chain.active ? now : null);
+    const rawEnd = chain.resolvedAt ?? (chain.active ? now : null);
+    // Attach recovery notices: same scope, timestamped between the first
+    // alert and shortly after the resolution (or now when still active).
+    const graceEndMs = (rawEnd ?? now).getTime() + 15 * 60000;
+    const chainNotices = notices.filter((n) => {
+      const t = n.at.getTime();
+      if (t < chain.start.getTime() || t > graceEndMs) return false;
+      const shared = n.sections.some((s) => chain.sections.has(s));
+      return shared || n.networkWide || chain.networkWide;
+    });
+    // A matching "service normal" notice is a more reliable end signal than
+    // a straggler member's resolvedAt: members whose sections don't overlap
+    // the reprise (e.g. network-wide alerts with no parsed scope) escape the
+    // resolution cascade and stay "active" until the end-of-service sweep,
+    // inflating the chain to 01:00. Cap the end at the latest matching
+    // notice — or use it as the end when no member was ever resolved.
+    const noticeEnd = chainNotices.length
+      ? new Date(Math.max(...chainNotices.map((n) => n.at.getTime())))
+      : null;
+    const end =
+      noticeEnd && (!rawEnd || noticeEnd < rawEnd) ? noticeEnd : rawEnd;
     if (!end) continue; // no end known — duration unknowable
     // Slot filter: the chain counts toward a slot when its duration overlaps
     // that slot's windows, wherever it started.
@@ -696,15 +716,6 @@ async function computeTopOutages(
     if (slot === "offpeak" && peakOverlapMinutes > 0) continue;
     const durationMinutes = (end.getTime() - chain.start.getTime()) / 60000;
     if (durationMinutes <= 0) continue;
-    // Attach recovery notices: same scope, timestamped between the first
-    // alert and shortly after the resolution.
-    const graceEndMs = end.getTime() + 15 * 60000;
-    const chainNotices = notices.filter((n) => {
-      const t = n.at.getTime();
-      if (t < chain.start.getTime() || t > graceEndMs) return false;
-      const shared = n.sections.some((s) => chain.sections.has(s));
-      return shared || n.networkWide || chain.networkWide;
-    });
     const events = [...chain.events, ...chainNotices]
       .sort((a, b) => a.at.getTime() - b.at.getTime())
       .map((e) => ({
@@ -720,7 +731,7 @@ async function computeTopOutages(
       cause: chain.cause ?? "autre",
       description: chain.description,
       affectedStations: chain.affectedStations,
-      ongoing: !chain.resolvedAt,
+      ongoing: !chain.resolvedAt && !noticeEnd,
       events,
     });
   }

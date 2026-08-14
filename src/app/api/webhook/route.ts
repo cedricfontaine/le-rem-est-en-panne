@@ -183,6 +183,12 @@ export async function POST(request: NextRequest) {
         }
         const overlaps = members.some((m) => {
           const sections: string[] = m.data().affectedSections ?? [];
+          const stations: string[] = m.data().affectedStations ?? [];
+          // A member with no parsed scope is a network-wide alert (e.g. a
+          // scrape of "Interruption sur l'ensemble du réseau"): it overlaps
+          // any reprise. Without this, such members escape the cascade and
+          // stay active until the end-of-service sweep.
+          if (sections.length === 0 && stations.length === 0) return true;
           return sections.some((s) => reprisesections.has(s));
         });
         if (overlaps) chainsToResolve.add(chainId);
