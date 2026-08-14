@@ -150,7 +150,7 @@
     "colAvailability": "Availability",
     "colHours": "Effective hours",
     "periodSub": "last {days} days",
-    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Availability is computed over service hours (5:30 am to 1 am), excluding planned maintenance; rush hours are weekdays 6:30–9:30 and 15:30–18:30. The “Rush hour” filter keeps incidents starting in a rush-hour window. Causes are extracted from alert texts by keywords; incidents with no identified cause are classified as “Other”. Days with more than 3 community reports in the same hour (as in the homepage history), without an official incident, count as inferred disruptions (timed from the first to the last report). The period starts at the first day for which data exists. The 99% target is the availability objective announced by CDPQ Infra."
+    "methodology": "Statistics based on official REM alerts, grouped per incident (successive updates are deduplicated). Availability is computed over service hours (5:30 am to 1 am), excluding planned maintenance; rush hours are weekdays 6:30–9:30 and 15:30–18:30. The “Rush hour” filter keeps incidents whose duration overlaps a rush-hour window, and only downtime falling inside rush hours is counted. Causes are extracted from alert texts by keywords; incidents with no identified cause are classified as “Other”. Days with more than 3 community reports in the same hour (as in the homepage history), without an official incident, count as inferred disruptions (timed from the first to the last report). The period starts at the first day for which data exists. The 99% target is the availability objective announced by CDPQ Infra."
   },
   "language": {
     "switch": "Français",

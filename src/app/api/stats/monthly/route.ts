@@ -37,7 +37,7 @@ const COMMUNITY_REPORTS_HOURLY_THRESHOLD = 3;
 
 /** Bump when the day-aggregate computation changes; stored docs with an older
  * version are recomputed once instead of being treated as final. */
-const DAY_STATS_SCHEMA_VERSION = 2;
+const DAY_STATS_SCHEMA_VERSION = 3;
 
 /** Daily service window in Toronto local time: first departures ~5:30 a.m.,
  * last departures ~12:30-1:20 a.m. (https://rem.info/en/travelling/hours-of-service). */
@@ -191,8 +191,9 @@ function emptyTypeBreakdown(): MonthlyStatsMonth["byType"] {
 }
 
 /** Per-day aggregate as stored in the statsDays collection (doc id = day key).
- * Peak variants classify incidents by whether they START in a rush-hour window,
- * so the slot filter can split every metric. */
+ * Peak variants classify incidents by whether their duration OVERLAPS a
+ * rush-hour window (wherever they started), and only the overlapping minutes
+ * count as peak downtime, so the slot filter can split every metric. */
 interface DayStats {
   dayKey: string;
   monthKey: string;
@@ -213,7 +214,8 @@ interface DayStats {
   mttrSampleSize: number;
   inferred: number;
   inferredDowntimeMinutes: number;
-  // Peak-start classified variants
+  // Peak-overlap classified variants (peakDowntimeMinutes holds only the
+  // minutes actually falling inside rush-hour windows)
   peakIncidents: number;
   peakByType: MonthlyStatsMonth["byType"];
   peakByCause: CauseBreakdown;
@@ -322,7 +324,27 @@ async function computeDays(
     if (!bucket || !CHART_TYPES.includes(incident.type)) continue;
 
     const type = incident.type as keyof MonthlyStatsMonth["byType"];
-    const peak = isPeakInstant(incident.timestamp);
+    const end = incident.resolvedAt ?? (incident.isActive ? now : null);
+
+    // Peak classification: the chain counts toward rush hours when its
+    // duration overlaps a peak window, wherever it started, and only the
+    // overlapping minutes count as peak downtime. When the end is unknown,
+    // fall back to the start-time convention.
+    let peakOverlapTotal = 0;
+    if (end) {
+      accumulateServiceOverlap(incident.timestamp, end, (k, svc, overlap) => {
+        peakOverlapTotal += overlap;
+        if (!SERVICE_TYPES.includes(incident.type)) return;
+        const b = dayByKey.get(k);
+        if (!b) return;
+        b.downtimeMinutes += svc;
+        b.peakOverlapMinutes += overlap;
+        b.peakDowntimeMinutes += overlap;
+      });
+    }
+    const peak = end
+      ? peakOverlapTotal > 0
+      : isPeakInstant(incident.timestamp);
 
     bucket.byType[type]++;
     if (peak) bucket.peakByType[type]++;
@@ -339,16 +361,6 @@ async function computeDays(
         bucket.peakHasIncident = 1;
       }
 
-      const end = incident.resolvedAt ?? (incident.isActive ? now : null);
-      if (end) {
-        accumulateServiceOverlap(incident.timestamp, end, (k, svc, overlap) => {
-          const b = dayByKey.get(k);
-          if (!b) return;
-          b.downtimeMinutes += svc;
-          b.peakOverlapMinutes += overlap;
-          if (peak) b.peakDowntimeMinutes += svc;
-        });
-      }
       if (incident.resolvedAt) {
         const rawMinutes =
           (incident.resolvedAt.getTime() - incident.timestamp.getTime()) / 60000;
@@ -415,7 +427,6 @@ async function computeDays(
 
     let burstStart = hours[0].start;
     let burstEnd = hours[0].end;
-    let burstHourStart = hours[0].hourStart;
     let prevHourStart = hours[0].hourStart;
 
     const flushBurst = () => {
@@ -425,11 +436,16 @@ async function computeDays(
       );
       bucket.inferred = 1;
       bucket.inferredDowntimeMinutes += minutes;
-      // Peak variant: bursts starting in a rush-hour window (same convention
-      // as incidents).
-      if (isPeakInstant(burstHourStart)) {
+      // Peak variant: the burst counts toward rush hours when it overlaps a
+      // peak window (same convention as incidents); only the overlapping
+      // minutes are counted.
+      let peakMinutes = 0;
+      accumulateServiceOverlap(burstStart, burstEnd, (_k, _svc, overlap) => {
+        peakMinutes += overlap;
+      });
+      if (peakMinutes > 0) {
         bucket.peakInferred = 1;
-        bucket.peakInferredDowntimeMinutes += minutes;
+        bucket.peakInferredDowntimeMinutes += peakMinutes;
       }
     };
 
@@ -439,7 +455,6 @@ async function computeDays(
         flushBurst();
         burstStart = h.start;
         burstEnd = h.end;
-        burstHourStart = h.hourStart;
       } else {
         burstStart = new Date(
           Math.min(burstStart.getTime(), h.start.getTime())
@@ -530,8 +545,8 @@ const RANGE_DAYS: Record<StatsRange, number> = { "30": 30, "90": 90, "365": 365 
 
 /** The 5 longest service-affecting chains since fromDayKey, measured from the
  * first alert to the resolution (needs incident-level data; day aggregates
- * only keep sums). The slot filter classifies chains by start time, like the
- * rest of the page. */
+ * only keep sums). The slot filter classifies chains by whether their
+ * duration overlaps a rush-hour window, like the rest of the page. */
 async function computeTopOutages(
   db: Firestore,
   now: Date,
@@ -598,11 +613,16 @@ async function computeTopOutages(
     const p = torontoParts(chain.start);
     const startDayKey = dayKey(p.year, p.month, p.day);
     if (startDayKey < fromDayKey) continue;
-    const peak = isPeakInstant(chain.start);
-    if (slot === "peak" && !peak) continue;
-    if (slot === "offpeak" && peak) continue;
     const end = chain.resolvedAt ?? (chain.active ? now : null);
     if (!end) continue; // no end known — duration unknowable
+    // Slot filter: the chain counts toward a slot when its duration overlaps
+    // that slot's windows, wherever it started.
+    let peakOverlapMinutes = 0;
+    accumulateServiceOverlap(chain.start, end, (_k, _svc, overlap) => {
+      peakOverlapMinutes += overlap;
+    });
+    if (slot === "peak" && peakOverlapMinutes === 0) continue;
+    if (slot === "offpeak" && peakOverlapMinutes > 0) continue;
     const durationMinutes = (end.getTime() - chain.start.getTime()) / 60000;
     if (durationMinutes <= 0) continue;
     outages.push({
