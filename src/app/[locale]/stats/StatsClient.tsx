@@ -680,14 +680,6 @@ export default function StatsClient({ stats: initialStats }: Props) {
                           {o.description}
                         </p>
                       </div>
-                      <a
-                        href={o.searchUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="shrink-0 pt-0.5 text-xs font-medium text-emerald-600 hover:text-emerald-800"
-                      >
-                        {t("topOutagesViewOnX")}
-                      </a>
                     </li>
                   ))}
                 </ul>

@@ -147,12 +147,11 @@
     "peakDefinition": "sem. 6h30–9h30, 15h30–18h30",
     "monthlyTitle": "Disponibilité par mois",
     "topOutagesTitle": "Pannes les plus longues",
-    "topOutagesViewOnX": "Voir sur X",
     "colMonth": "Mois",
     "colAvailability": "Disponibilité",
     "colHours": "Heures effectives",
     "periodSub": "{days} derniers jours",
-    "methodology": "Statistiques basées sur les alertes officielles du REM, regroupées par incident (les mises à jour successives sont dédupliquées). La disponibilité est calculée sur les heures de service (5 h 30 à 1 h), hors maintenances planifiées ; les heures de pointe sont 6 h 30–9 h 30 et 15 h 30–18 h 30 en semaine. Le filtre « Pointe » retient les incidents débutant en heure de pointe. Les causes sont extraites du texte des alertes par mots-clés ; sans cause identifiée, l'incident est classé « Autre ». Les jours avec plus de 3 signalements de la communauté dans la même heure (comme dans l'historique de la page d'accueil), sans incident officiel, comptent comme perturbations inférées (durée mesurée du premier au dernier signalement). La période démarre au premier jour pour lequel des données existent. La cible de 99 % correspond à l'objectif de disponibilité annoncé par CDPQ Infra."
+    "methodology": "Statistiques basées sur les alertes officielles du REM, regroupées par incident (les mises à jour successives sont dédupliquées). La disponibilité est calculée sur les heures de service (5 h 30 à 1 h), hors maintenances planifiées ; les heures de pointe sont 6 h 30–9 h 30 et 15 h 30–18 h 30 en semaine. Le filtre « Pointe » retient les incidents dont la durée chevauche les heures de pointe, et seul le temps d'interruption tombant en heure de pointe est comptabilisé. Les causes sont extraites du texte des alertes par mots-clés ; sans cause identifiée, l'incident est classé « Autre ». Les jours avec plus de 3 signalements de la communauté dans la même heure (comme dans l'historique de la page d'accueil), sans incident officiel, comptent comme perturbations inférées (durée mesurée du premier au dernier signalement). La période démarre au premier jour pour lequel des données existent. La cible de 99 % correspond à l'objectif de disponibilité annoncé par CDPQ Infra."
   },
   "language": {
     "switch": "English",

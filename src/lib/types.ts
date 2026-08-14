@@ -200,8 +200,6 @@ export interface TopOutage {
   affectedStations: string[];
   /** Whether the outage was still unresolved when computed. */
   ongoing: boolean;
-  /** Best-effort link to the REM's posts on X around the outage date. */
-  searchUrl: string;
 }
 
 export interface MonthlyStatsResponse {
