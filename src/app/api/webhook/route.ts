@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { validateRequest } from "twilio";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
-import { parseSMS } from "@/lib/sms-parser";
+import { parseSMS, isAnnouncedStartInFuture } from "@/lib/sms-parser";
 import { normalizeMessageForDedup } from "@/lib/format";
 import { maybeSendNotifications } from "@/lib/push-notifications";
 import { updateGlobalStatus } from "@/lib/global-status";
@@ -316,7 +316,17 @@ export async function POST(request: NextRequest) {
         let chainId: string;
         let previousIncidentId: string | null = null;
 
-        if (!activeIncidentsSnap.empty) {
+        // An SMS announcing a FUTURE interruption ("Interruption de service
+        // dès 23h30…") must not extend the ongoing chain: service is implied
+        // to run until the announced start, so the current incident is
+        // resolved at the announcement time and the announcement opens a
+        // fresh chain (e.g. an afternoon outage followed by a planned night
+        // closure are two incidents, not one 9h chain).
+        const startsFutureInterruption =
+          parsed.futureStartTime != null &&
+          isAnnouncedStartInFuture(parsed.futureStartTime, now);
+
+        if (!activeIncidentsSnap.empty && !startsFutureInterruption) {
           // Most-recent active incident continues its chain.
           const predecessors = [...activeIncidentsSnap.docs].sort((a, b) => {
             const ta = a.data().timestamp?.toMillis?.() ?? 0;
@@ -369,6 +379,16 @@ export async function POST(request: NextRequest) {
               (merged > 0 ? ` (merged ${merged} member(s) from superseded chains)` : "")
           );
         } else {
+          // Future-interruption announcement: close the ongoing chain at the
+          // announcement time — service runs until the announced start.
+          if (startsFutureInterruption) {
+            for (const doc of activeIncidentsSnap.docs) {
+              batch.update(doc.ref, { isActive: false, resolvedAt: now });
+            }
+            console.log(
+              `Future interruption announced for ${parsed.futureStartTime}: resolved ${activeIncidentsSnap.docs.length} active incident(s), starting a new chain`
+            );
+          }
           chainId = randomUUID();
         }
 
@@ -386,6 +406,7 @@ export async function POST(request: NextRequest) {
           previousIncidentId,
           supersededByIncidentId: null,
           resumptionTime: parsed.resumptionTime ?? null,
+          futureStartTime: parsed.futureStartTime ?? null,
         });
 
         await batch.commit();

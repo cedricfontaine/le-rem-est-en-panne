@@ -37,7 +37,7 @@ const COMMUNITY_REPORTS_HOURLY_THRESHOLD = 3;
 
 /** Bump when the day-aggregate computation changes; stored docs with an older
  * version are recomputed once instead of being treated as final. */
-const DAY_STATS_SCHEMA_VERSION = 6;
+const DAY_STATS_SCHEMA_VERSION = 7;
 
 /** Daily service window in Toronto local time: first departures ~5:30 a.m.,
  * last departures ~12:30-1:20 a.m. (https://rem.info/en/travelling/hours-of-service). */
