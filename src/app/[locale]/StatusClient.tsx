@@ -263,6 +263,14 @@ export default function StatusClient({ initialData }: Props) {
               >
                 foodpilot.ai →
               </a>
+              <a
+                href="https://roulezelectrique.club/r/WNXMDMVH?lang=fr"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-emerald-600 hover:text-emerald-800 font-medium"
+              >
+                {t("footer.evCarbonCredit")} →
+              </a>
             </p>
           </div>
         </div>
