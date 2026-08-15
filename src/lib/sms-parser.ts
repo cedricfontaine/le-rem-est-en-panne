@@ -8,6 +8,8 @@ interface ParsedSMS {
   affectedStations: string[];
   affectedSections: string[];
   resumptionTime: string | null;
+  /** Announced future start of the interruption ("dès 23h30"), e.g. "23h30". */
+  futureStartTime: string | null;
 }
 
 // Messages to ignore (subscription, unsubscription, etc.)
@@ -143,6 +145,7 @@ export function parseSMS(message: string): ParsedSMS {
       affectedStations: [],
       affectedSections: [],
       resumptionTime: null,
+      futureStartTime: null,
     };
   }
 
@@ -307,13 +310,51 @@ export function parseSMS(message: string): ParsedSMS {
   const resumptionMatch = message.match(/reprise\s+pr[eé]vue[^:]*?:?\s*(\d{1,2}h\d{2})/i);
   const resumptionTime = resumptionMatch ? resumptionMatch[1] : null;
 
+  // Extract an announced FUTURE start, e.g. "Interruption de service dès
+  // 23h30 et jusqu'à fin de service": the interruption hasn't begun when the
+  // SMS arrives, so it must start a new incident chain rather than extend the
+  // one currently in progress.
+  const futureStartMatch = message.match(
+    /(?:d[èe]s|à partir d[eu]|a partir d[eu]|à compter d[eu]|a compter d[eu])\s*(?:vers\s*)?(\d{1,2})\s*[h:]\s*(\d{2})\b/i
+  );
+  const futureStartTime = futureStartMatch
+    ? `${futureStartMatch[1]}h${futureStartMatch[2]}`
+    : null;
+
   return {
     type,
     description: stripUnsubscribeSuffix(message.trim()),
     affectedStations,
     affectedSections,
     resumptionTime,
+    futureStartTime,
   };
+}
+
+/**
+ * Whether an announced start time ("23h30") is still in the future at `now`
+ * (America/Toronto wall clock). True when the announced time is more than 15
+ * minutes ahead and at most 12h ahead — the upper bound guards against SMS
+ * received shortly after the announced start (the modulo would otherwise
+ * wrap them into "tomorrow").
+ */
+export function isAnnouncedStartInFuture(
+  futureStartTime: string,
+  now: Date
+): boolean {
+  const m = futureStartTime.match(/(\d{1,2})h(\d{2})/);
+  if (!m) return false;
+  const announcedMin = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const hour = parseInt(parts.find((p) => p.type === "hour")!.value, 10);
+  const minute = parseInt(parts.find((p) => p.type === "minute")!.value, 10);
+  const diff = (announcedMin - (hour * 60 + minute) + 1440) % 1440;
+  return diff > 15 && diff <= 12 * 60;
 }
 
 export function detectIncidentResolution(message: string): boolean {

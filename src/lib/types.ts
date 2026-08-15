@@ -76,6 +76,8 @@ export interface Incident {
   supersededByIncidentId?: string | null;
   /** Expected resumption time extracted from the SMS (e.g. "09h15"), if present. */
   resumptionTime?: string | null;
+  /** Announced future start of the interruption (e.g. "23h30" in "dès 23h30"), if present. */
+  futureStartTime?: string | null;
 }
 
 export interface Maintenance {

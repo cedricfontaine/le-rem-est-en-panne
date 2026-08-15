@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseSMS } from "./sms-parser";
+import { parseSMS, isAnnouncedStartInFuture } from "./sms-parser";
 
 // ── Type detection ────────────────────────────────────────────────────────────
 
@@ -219,5 +219,66 @@ describe("parseSMS — English-language messages", () => {
     // Actually 'delays' doesn't match any keyword; the SMS might just return perturbation by default
     // The important thing is it doesn't return 'ignore'
     expect(result.type).not.toBe("ignore");
+  });
+});
+
+// ── Announced future start ("dès 23h30") ─────────────────────────────────────
+
+describe("parseSMS — futureStartTime extraction", () => {
+  it("extracts 'dès 23h30' from a night-closure announcement", () => {
+    const result = parseSMS(
+      "REM: Interruption de service des 23h30 et jusqu'a fin de service entre les stations Gare Centrale et Panama, dans toutes les directions. Cause: Travaux d'urgence."
+    );
+    expect(result.type).toBe("panne");
+    expect(result.futureStartTime).toBe("23h30");
+  });
+
+  it("extracts 'à partir de 22h00'", () => {
+    const result = parseSMS(
+      "REM: Interruption de service à partir de 22h00 entre Brossard et Panama."
+    );
+    expect(result.futureStartTime).toBe("22h00");
+  });
+
+  it("returns null for an immediate interruption (no announced start)", () => {
+    const result = parseSMS(
+      "REM: Interruption service entre Gare Centrale et Panama toutes directions. Bris equipement."
+    );
+    expect(result.futureStartTime).toBeNull();
+  });
+
+  it("does not confuse 'Reprise prévue: 16h15' with a future start", () => {
+    const result = parseSMS(
+      "REM: Interruption service entre Brossard et Panama. Reprise prévue: 16h15."
+    );
+    expect(result.resumptionTime).toBe("16h15");
+    expect(result.futureStartTime).toBeNull();
+  });
+});
+
+describe("isAnnouncedStartInFuture", () => {
+  // All times America/Toronto (EDT, UTC-4 in summer).
+  it("23h30 announced at 21:26 is in the future", () => {
+    const now = new Date("2026-06-27T01:26:00Z"); // 21:26 Toronto
+    expect(isAnnouncedStartInFuture("23h30", now)).toBe(true);
+  });
+
+  it("23h30 announced at 23:35 has already started", () => {
+    const now = new Date("2026-06-27T03:35:00Z"); // 23:35 Toronto
+    expect(isAnnouncedStartInFuture("23h30", now)).toBe(false);
+  });
+
+  it("23h30 announced at 23:20 (within 15 min) is not 'future'", () => {
+    const now = new Date("2026-06-27T03:20:00Z"); // 23:20 Toronto
+    expect(isAnnouncedStartInFuture("23h30", now)).toBe(false);
+  });
+
+  it("00h15 announced at 23:50 crosses midnight and is in the future", () => {
+    const now = new Date("2026-06-27T03:50:00Z"); // 23:50 Toronto
+    expect(isAnnouncedStartInFuture("0h15", now)).toBe(true);
+  });
+
+  it("rejects malformed input", () => {
+    expect(isAnnouncedStartInFuture("soir", new Date())).toBe(false);
   });
 });
