@@ -31,6 +31,7 @@
     "none": "No sections affected",
     "station": "Station",
     "between": "between {from} and {to}",
+    "trunk": "Shared trunk",
     "severity": {
       "panne": "Service interruption",
       "perturbation": "Service slowdown",

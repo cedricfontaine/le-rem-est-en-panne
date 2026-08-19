@@ -30,21 +30,38 @@ export default function SectionsList({ affectedSections, sectionSeverity }: Sect
   const severityOf = (sectionId: string): IncidentType =>
     sectionSeverity?.[sectionId] ?? "panne";
 
-  // Group sections by line. A section can belong to multiple lines (shared
-  // trunk); list it under each so users see every line it disrupts.
-  const sectionsByLine: Record<string, string[]> = {};
+  // Group sections by their exact line set. Branch sections (single line) go
+  // under their line; shared-trunk sections (a3+a4) go into a single combined
+  // group so the trunk is never duplicated under both A3 and A4.
+  const sectionsByLineSet: Record<string, string[]> = {};
   for (const sectionId of affectedSections) {
     const section = getSectionById(sectionId);
     if (!section) continue;
-    for (const lineId of section.lines) {
-      if (!sectionsByLine[lineId]) sectionsByLine[lineId] = [];
-      sectionsByLine[lineId].push(sectionId);
-    }
+    const key = [...section.lines].sort().join("/");
+    if (!sectionsByLineSet[key]) sectionsByLineSet[key] = [];
+    sectionsByLineSet[key].push(sectionId);
   }
 
-  if (Object.keys(sectionsByLine).length === 0) {
+  // Order groups geographically: A1, then the shared trunk, then A3/A4 branches.
+  const LINE_ORDER: Record<string, number> = { a1: 1, a3: 2, a4: 3 };
+  const groupEntries = Object.entries(sectionsByLineSet).sort(([keyA], [keyB]) => {
+    const linesA = keyA.split("/");
+    const linesB = keyB.split("/");
+    const orderA = Math.min(...linesA.map((l) => LINE_ORDER[l] ?? 99));
+    const orderB = Math.min(...linesB.map((l) => LINE_ORDER[l] ?? 99));
+    if (orderA !== orderB) return orderA - orderB;
+    return linesB.length - linesA.length; // shared trunk before single-line branch
+  });
+
+  if (groupEntries.length === 0) {
     return null;
   }
+
+  const groupLabel = (lineKey: string): string => {
+    const lineIds = lineKey.split("/");
+    if (lineIds.length === 1) return getLineName(lineIds[0], locale);
+    return `${lineIds.map((l) => l.toUpperCase()).join(" / ")} — ${t("trunk")}`;
+  };
 
   // Compress contiguous sections sharing the same severity into one segment
   // ("Brossard → Gare Centrale — Interruption de service"), like rem.info.
@@ -80,10 +97,10 @@ export default function SectionsList({ affectedSections, sectionSeverity }: Sect
         </h3>
       </div>
       <div className="p-5 space-y-4">
-        {Object.entries(sectionsByLine).map(([lineId, sectionIds]) => (
-          <div key={lineId}>
+        {groupEntries.map(([lineKey, sectionIds]) => (
+          <div key={lineKey}>
             <h4 className="text-sm font-medium text-gray-500 mb-2 uppercase tracking-wide">
-              {getLineName(lineId, locale)}
+              {groupLabel(lineKey)}
             </h4>
             <div className="space-y-1.5">
               {buildSegments(sectionIds).map((segment) => {
