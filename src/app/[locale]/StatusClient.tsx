@@ -32,6 +32,11 @@ function parseDates(json: StatusResponse): StatusResponse {
     ...i,
     timestamp: new Date(i.timestamp),
     resolvedAt: i.resolvedAt ? new Date(i.resolvedAt) : null,
+    startedAt: i.startedAt ? new Date(i.startedAt) : null,
+    chainEvents: i.chainEvents?.map((e) => ({
+      ...e,
+      timestamp: new Date(e.timestamp),
+    })),
   }));
   return json;
 }
@@ -196,7 +201,10 @@ export default function StatusClient({ initialData }: Props) {
         {data &&
           (data.status.hasActiveIncident || data.status.hasActiveMaintenance) &&
           data.status.affectedSections.length > 0 && (
-            <SectionsList affectedSections={data.status.affectedSections} />
+            <SectionsList
+              affectedSections={data.status.affectedSections}
+              sectionSeverity={data.status.sectionSeverity}
+            />
           )}
 
         {/* Maintenance Alerts */}

@@ -4,6 +4,7 @@ import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { getClientIP } from "@/lib/request";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { computeSectionSeverity } from "@/lib/section-severity";
 import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
 import type {
   CurrentStatus,
@@ -194,7 +195,8 @@ export async function GET(request: NextRequest) {
       })
       .sort((a, b) => a.hour.localeCompare(b.hour));
 
-    const recentHistory: Incident[] = historySnap.docs
+    // chainId is always set below (legacy docs fall back to their own id).
+    const historyIncidents: (Incident & { chainId: string })[] = historySnap.docs
       .map((doc) => {
         const data = doc.data();
         return {
@@ -211,7 +213,19 @@ export async function GET(request: NextRequest) {
           chainId: data.chainId ?? doc.id,
           resumptionTime: data.resumptionTime ?? null,
         };
-      })
+      });
+
+    // Group every event by chain so each collapsed history row can expose when
+    // the disruption really started (startedAt) and its full event timeline
+    // (chainEvents, including the reprise events filtered out of the rows).
+    const eventsByChain = new Map<string, Incident[]>();
+    for (const incident of historyIncidents) {
+      const bucket = eventsByChain.get(incident.chainId) ?? [];
+      bucket.push(incident);
+      eventsByChain.set(incident.chainId, bucket);
+    }
+
+    const recentHistory: Incident[] = historyIncidents
       .filter((i) => i.type !== "reprise")
       // Deduplicate successive updates to the same incident chain: keep only the
       // latest event per chain. Without this, an SMS update and its scrape/SMS
@@ -222,9 +236,24 @@ export async function GET(request: NextRequest) {
           acc.set(incident.chainId, incident);
         }
         return acc;
-      }, new Map<string, Incident>())
+      }, new Map<string, Incident & { chainId: string }>())
       .values()
       .toArray()
+      .map((incident) => {
+        const members = (eventsByChain.get(incident.chainId) ?? [incident])
+          .slice()
+          .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+        return {
+          ...incident,
+          startedAt: members[0].timestamp,
+          chainEvents: members.map((m) => ({
+            id: m.id,
+            timestamp: m.timestamp,
+            type: m.type,
+            description: m.description,
+          })),
+        };
+      })
       .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
       .slice(0, 50);
 
@@ -301,6 +330,21 @@ export async function GET(request: NextRequest) {
         if (m.affectedSections?.length) recomputedSections.push(...m.affectedSections);
       });
     status.affectedSections = [...new Set(recomputedSections)];
+
+    // Worst severity per section, so the UI can tell an interruption from a
+    // slowdown when several branches are affected differently.
+    status.sectionSeverity = computeSectionSeverity([
+      ...activeIncidents.map((i) => ({
+        affectedSections: i.affectedSections || [],
+        type: i.type,
+      })),
+      ...activeMaintenances
+        .filter((m) => m.isActive)
+        .map((m) => ({
+          affectedSections: m.affectedSections || [],
+          type: "maintenance" as const,
+        })),
+    ]);
 
     const response: StatusResponse = {
       status,
