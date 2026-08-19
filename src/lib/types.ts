@@ -78,6 +78,17 @@ export interface Incident {
   resumptionTime?: string | null;
   /** Announced future start of the interruption (e.g. "23h30" in "dès 23h30"), if present. */
   futureStartTime?: string | null;
+  /** Earliest timestamp across the incident's chain — the real start of the disruption. */
+  startedAt?: Date | null;
+  /** Every event of the chain, chronological (oldest first), for the timeline view. */
+  chainEvents?: ChainEvent[];
+}
+
+export interface ChainEvent {
+  id: string;
+  timestamp: Date;
+  type: IncidentType;
+  description: string;
 }
 
 export interface Maintenance {
@@ -114,6 +125,8 @@ export interface CurrentStatus {
   activeMaintenancesCount: number;
   activeUserReports: number;
   affectedSections: string[];
+  /** Worst active severity per section id (panne > deviation > perturbation > maintenance). */
+  sectionSeverity?: Record<string, IncidentType>;
   lastUpdate: Date;
 }
 

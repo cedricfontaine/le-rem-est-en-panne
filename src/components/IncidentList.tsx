@@ -70,7 +70,22 @@ export function IncidentRow({
   const [expanded, setExpanded] = useState(false);
   const description = stripUnsubscribeSuffix(incident.description);
   const hasMoreSections = incident.affectedSections.length > 3;
-  const isExpandable = description.length > 120 || hasMoreSections;
+  const chainEvents = incident.chainEvents ?? [];
+  const hasTimeline = chainEvents.length > 1;
+  const isExpandable = description.length > 120 || hasMoreSections || hasTimeline;
+  const startedAt =
+    incident.startedAt &&
+    incident.startedAt.getTime() !== incident.timestamp.getTime()
+      ? incident.startedAt
+      : null;
+  const formatEventTime = (date: Date) =>
+    new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "America/Toronto",
+    }).format(date);
   const visibleSections =
     expanded || !hasMoreSections
       ? incident.affectedSections
@@ -126,6 +141,31 @@ export function IncidentRow({
       <p className={`text-gray-800 text-sm mb-3 ${expanded ? "" : "line-clamp-2"}`}>
         {description}
       </p>
+      {startedAt && (
+        <p className="text-xs text-gray-500 mb-3">
+          {t("startedAt")}: {formatDate(startedAt)}
+        </p>
+      )}
+      {expanded && hasTimeline && (
+        <div className="mb-3 border-l-2 border-gray-200 pl-3 space-y-2">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+            {t("timeline")}
+          </p>
+          {chainEvents.map((event) => (
+            <div key={event.id} className="flex items-start gap-2">
+              <span className="text-xs text-gray-400 flex-shrink-0 w-28 pt-0.5">
+                {formatEventTime(event.timestamp)}
+              </span>
+              <span className="text-xs font-semibold uppercase px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 flex-shrink-0">
+                {t(`types.${event.type}` as `types.${IncidentType}`)}
+              </span>
+              <span className="text-xs text-gray-600 min-w-0">
+                {stripUnsubscribeSuffix(event.description)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       {incident.type === "deviation" && incident.affectedStations.length > 0 ? (
         <div className="flex flex-wrap gap-1.5 mb-3">
           {incident.affectedStations.map((stationId) => (
@@ -159,7 +199,7 @@ export function IncidentRow({
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          {t("duration")}: {formatDuration(incident.timestamp, incident.resolvedAt)}
+          {t("duration")}: {formatDuration(incident.startedAt ?? incident.timestamp, incident.resolvedAt)}
         </div>
       )}
     </button>

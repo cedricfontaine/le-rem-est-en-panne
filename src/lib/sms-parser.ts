@@ -272,8 +272,11 @@ export function parseSMS(message: string): ParsedSMS {
     }
   }
 
-  // Check for line mentions (as fallback)
-  const lineKeywords: Record<Line, string[]> = {
+  // Check for line mentions (as fallback, only when no stations were found:
+  // station-based sections are authoritative, and a keyword like "brossard"
+  // must not drag in a whole branch when "entre X et Y" already resolved)
+  if (affectedStations.length === 0) {
+    const lineKeywords: Record<Line, string[]> = {
     a1: ["rive-sud", "rive sud", "ligne a1", "brossard"],
     a3: [
       "ligne a3",
@@ -304,6 +307,7 @@ export function parseSMS(message: string): ParsedSMS {
         }
       }
     }
+  }
   }
 
   // Extract expected resumption time, e.g. "Reprise prevue: 09h15"

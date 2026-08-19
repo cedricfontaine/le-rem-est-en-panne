@@ -256,6 +256,47 @@ describe("parseSMS — futureStartTime extraction", () => {
   });
 });
 
+// ── Cross-line section computation ────────────────────────────────────────────
+
+describe("parseSMS — cross-line 'entre X et Y' sections", () => {
+  it("routes Côte-de-Liesse → Brossard through Gare Centrale (A1 + trunk)", () => {
+    const result = parseSMS(
+      "REM: Panne entre les stations Côte-de-Liesse et Brossard, toutes directions."
+    );
+    expect(result.affectedStations).toEqual(["cote-de-liesse", "brossard"]);
+    // 4 A1 sections + 5 trunk sections (gare-centrale … cote-de-liesse)
+    expect(result.affectedSections).toHaveLength(9);
+    expect(result.affectedSections).toContain("brossard_du-quartier");
+    expect(result.affectedSections).toContain("ile-des-soeurs_gare-centrale");
+    expect(result.affectedSections).toContain("gare-centrale_mcgill");
+    expect(result.affectedSections).toContain("mont-royal_cote-de-liesse");
+    // …but nothing past Côte-de-Liesse on the trunk, and no A3/A4 branches
+    expect(result.affectedSections).not.toContain("cote-de-liesse_montpellier");
+    expect(result.affectedSections).not.toContain("bois-franc_des-sources");
+    expect(result.affectedSections).not.toContain("bois-franc_sunnybrooke");
+  });
+
+  it("same-line pair is unchanged (Brossard → Du Quartier)", () => {
+    const result = parseSMS("REM: Panne entre Brossard et Du Quartier.");
+    expect(result.affectedSections).toEqual(["brossard_du-quartier"]);
+  });
+
+  it("A3 ↔ A4 pair routes through the shared trunk", () => {
+    const result = parseSMS("REM: Panne entre Anse-à-l'Orme et Deux-Montagnes.");
+    // 4 A3 branch + 8 trunk + 6 A4 branch sections
+    expect(result.affectedSections).toHaveLength(18);
+    expect(result.affectedSections).toContain("kirkland_anse-a-l-orme");
+    expect(result.affectedSections).toContain("gare-centrale_mcgill");
+    expect(result.affectedSections).toContain("grand-moulin_deux-montagnes");
+    expect(result.affectedSections).not.toContain("brossard_du-quartier");
+  });
+
+  it("line keyword does not add a whole branch when stations were extracted", () => {
+    const result = parseSMS("REM: Panne entre Du Quartier et Panama. Ligne A1.");
+    expect(result.affectedSections).toEqual(["du-quartier_panama"]);
+  });
+});
+
 describe("isAnnouncedStartInFuture", () => {
   // All times America/Toronto (EDT, UTC-4 in summer).
   it("23h30 announced at 21:26 is in the future", () => {

@@ -76,12 +76,16 @@ export function activeLines(now?: Date): LineInfo[] {
 
 /**
  * Find all sections between two stations (inclusive) on a line they share.
- * If the two stations have no line in common, returns []. Filters by line first
- * so a request "Bois-Franc → Anse-à-l'Orme" only returns A3 sections, not A4.
+ * Filters by line first so a request "Bois-Franc → Anse-à-l'Orme" only returns
+ * A3 sections, not A4. If the two stations share no line (e.g. Côte-de-Liesse
+ * → Brossard), the path is routed through a junction station — one that shares
+ * a line with each endpoint (in practice Gare Centrale) — and the sections of
+ * both legs are returned. Returns [] when no such junction exists.
  */
 export function getSectionsBetweenStations(
   station1Id: string,
-  station2Id: string
+  station2Id: string,
+  visited: Set<string> = new Set()
 ): string[] {
   const station1 = getStationById(station1Id);
   const station2 = getStationById(station2Id);
@@ -91,7 +95,32 @@ export function getSectionsBetweenStations(
   }
 
   const commonLines = station1.lines.filter((l) => station2.lines.includes(l));
-  if (commonLines.length === 0) return [];
+  if (commonLines.length === 0) {
+    // No shared line: route through a junction station connected to both
+    // endpoints (e.g. Gare Centrale, which serves a1, a3 and a4).
+    const key = [station1Id, station2Id].sort().join("|");
+    if (visited.has(key)) return [];
+    visited.add(key);
+
+    const junction = stations
+      .filter(
+        (s) =>
+          s.id !== station1Id &&
+          s.id !== station2Id &&
+          s.lines.some((l) => station1.lines.includes(l)) &&
+          s.lines.some((l) => station2.lines.includes(l))
+      )
+      .sort((a, b) => a.order - b.order)[0];
+
+    if (!junction) return [];
+
+    return [
+      ...new Set([
+        ...getSectionsBetweenStations(station1Id, junction.id, visited),
+        ...getSectionsBetweenStations(junction.id, station2Id, visited),
+      ]),
+    ];
+  }
 
   const minOrder = Math.min(station1.order, station2.order);
   const maxOrder = Math.max(station1.order, station2.order);

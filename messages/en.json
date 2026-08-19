@@ -30,7 +30,13 @@
     "title": "Affected sections",
     "none": "No sections affected",
     "station": "Station",
-    "between": "between {from} and {to}"
+    "between": "between {from} and {to}",
+    "severity": {
+      "panne": "Service interruption",
+      "perturbation": "Service slowdown",
+      "deviation": "Detour",
+      "maintenance": "Maintenance"
+    }
   },
   "maintenance": {
     "title": "Maintenance",
@@ -95,6 +101,8 @@
     "ongoing": "Ongoing",
     "duration": "Duration",
     "expandDetails": "Show details",
+    "startedAt": "Started",
+    "timeline": "Event timeline",
     "types": {
       "panne": "Outage",
       "perturbation": "Disruption",
