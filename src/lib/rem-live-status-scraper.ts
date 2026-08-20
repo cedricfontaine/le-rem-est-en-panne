@@ -249,12 +249,15 @@ export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | 
 
   const activeScrapeByExternalId = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
   const activeStationSet = new Set<string>();
+  let hasActiveNetworkWide = false;
   activeSnap.docs.forEach((doc) => {
     const data = doc.data();
     if (data.source === REM_LIVE_SOURCE && data.externalId) {
       activeScrapeByExternalId.set(data.externalId, doc);
     }
-    (data.affectedStations ?? []).forEach((s: string) => activeStationSet.add(s));
+    const stations: string[] = data.affectedStations ?? [];
+    if (stations.length === 0) hasActiveNetworkWide = true;
+    stations.forEach((s: string) => activeStationSet.add(s));
   });
 
   // Most-recent active incident, for chain inheritance (same rule as the
@@ -315,8 +318,14 @@ export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | 
       .filter((id): id is string => id !== null);
 
     // Avoid a duplicate parallel incident if an active incident from any
-    // source (e.g. Twilio) already reports on one of the same stations.
-    if (stationIds.some((id) => activeStationSet.has(id))) {
+    // source (e.g. Twilio) already reports on one of the same stations. A
+    // network-wide scrape (no matched station) matches any active network-wide
+    // incident — e.g. an SMS "Reprise graduelle ensemble du réseau" already
+    // covers the same alert, and creating a second doc would show twice.
+    if (
+      stationIds.some((id) => activeStationSet.has(id)) ||
+      (stationIds.length === 0 && hasActiveNetworkWide)
+    ) {
       skipped++;
       continue;
     }

@@ -197,6 +197,13 @@ export async function POST(request: NextRequest) {
       const batch = db.batch();
       const resolvedSections = new Set<string>();
 
+      // Chain the reprise event into the chain it resolves (fallback: fresh
+      // chain when nothing was active) so the public history collapses the
+      // whole sequence — panne, updates, reprise — into a single row with the
+      // reprise visible in the event timeline, instead of a duplicate row.
+      const resolvedChainId: string =
+        chainsToResolve.values().next().value ?? randomUUID();
+
       // Record the reprise event as inactive (created before the resolution loop
       // so resolved incidents can reference it).
       const repriseRef = db.collection(COLLECTIONS.INCIDENTS).doc();
@@ -224,6 +231,7 @@ export async function POST(request: NextRequest) {
         resolvedAt: now,
         isActive: false,
         source: "twilio",
+        chainId: resolvedChainId,
       });
 
       // For a gradual resumption, leave an active perturbation so that:
@@ -235,8 +243,7 @@ export async function POST(request: NextRequest) {
       if (parsed.type === "reprise_graduelle") {
         const graduelleRef = db.collection(COLLECTIONS.INCIDENTS).doc();
         // Inherit the chainId from the chain being resolved so the final reprise closes it.
-        const firstResolvedChainId = chainsToResolve.values().next().value;
-        graduelleChainId = firstResolvedChainId ?? randomUUID();
+        graduelleChainId = resolvedChainId;
         batch.set(graduelleRef, {
           rawMessage: smsBody,
           type: "perturbation",
