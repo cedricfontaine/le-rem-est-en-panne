@@ -243,8 +243,18 @@ export async function GET(request: NextRequest) {
         const members = (eventsByChain.get(incident.chainId) ?? [incident])
           .slice()
           .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+        // Display the chain's initial event (the disruption start), not the
+        // closing/update event the row was deduplicated on. resolvedAt and
+        // isActive still come from the latest member above.
+        const first = members.find((m) => m.type !== "reprise") ?? members[0];
         return {
           ...incident,
+          type: first.type,
+          description: first.description,
+          rawMessage: first.rawMessage,
+          affectedSections: first.affectedSections,
+          affectedStations: first.affectedStations,
+          timestamp: first.timestamp,
           startedAt: members[0].timestamp,
           chainEvents: members.map((m) => ({
             id: m.id,
