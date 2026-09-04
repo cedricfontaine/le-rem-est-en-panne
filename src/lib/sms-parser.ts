@@ -89,6 +89,18 @@ const DEVIATION_PATTERNS = [
   /pas\s+d[e''']?\s*arr[eê]t/i, // d'arrêt, de arrêt — no space required after apostrophe
 ];
 
+// Purely informational advisories (back-to-school crowding notices, travel
+// guidance) that REM publishes without any actual disruption. Same false
+// positive as the live-status scraper: the message starts with "REM:" so it
+// looks like an alert, but no disruption keyword is present. Only ignored
+// when NO real disruption keyword matches — "ralentissements en raison de la
+// forte affluence" is a real perturbation.
+const INFO_ADVISORY_KEYWORDS = [
+  "forte affluence",
+  "achalandage",
+  "prévoir vos déplacements",
+];
+
 // Pattern to detect "ensemble du reseau" (whole network)
 const WHOLE_NETWORK_KEYWORDS = [
   "ensemble du reseau",
@@ -139,6 +151,28 @@ export function parseSMS(message: string): ParsedSMS {
   // 2. AND it contains ignore keywords
   // This prevents ignoring real alerts that contain unsubscribe links at the end
   if (!isREMAlert && hasIgnoreKeywords) {
+    return {
+      type: "ignore",
+      description: message.trim(),
+      affectedStations: [],
+      affectedSections: [],
+      resumptionTime: null,
+      futureStartTime: null,
+    };
+  }
+
+  // Purely informational advisories (e.g. "forte affluence... achalandage
+  // élevé... prévoir vos déplacements") are not incidents even though they
+  // start with "REM:". Only ignore when no real disruption keyword matches.
+  const isAdvisoryOnly =
+    INFO_ADVISORY_KEYWORDS.some((kw) => lowerMessage.includes(kw)) &&
+    !PANNE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) &&
+    !PERTURBATION_KEYWORDS.some((kw) => lowerMessage.includes(kw)) &&
+    !MAINTENANCE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) &&
+    !REPRISE_KEYWORDS.some((kw) => lowerMessage.includes(kw)) &&
+    !DEVIATION_PATTERNS.some((p) => p.test(message));
+
+  if (isAdvisoryOnly) {
     return {
       type: "ignore",
       description: message.trim(),

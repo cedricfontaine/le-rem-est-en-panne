@@ -88,6 +88,33 @@ const MAINTENANCE_LABEL_KEYWORDS = [
   "arret planifie",
 ];
 
+// Purely informational advisories REM publishes on the service page (e.g.
+// back-to-school crowding notices: "forte affluence... achalandage élevé...
+// prévoir vos déplacements"). These announce heavy ridership at one station,
+// not a service problem — treating them as incidents would falsely flip the
+// global status to "perturbation" and fire notifications.
+const INFO_ADVISORY_KEYWORDS = [
+  "forte affluence",
+  "achalandage",
+  "prévoir vos déplacements",
+];
+
+/**
+ * True when a scraped entry is only an informational advisory (crowding,
+ * schedule guidance) rather than an actual disruption. A real disruption
+ * keyword ("interrompu", "travaux planifiés"...) in the same text wins over
+ * the advisory wording.
+ */
+export function isInformationalAdvisory(label: string, details: string): boolean {
+  const text = `${label} ${details}`.toLowerCase();
+  if (!INFO_ADVISORY_KEYWORDS.some((kw) => text.includes(kw))) return false;
+  const hasDisruptionKeyword =
+    PANNE_LABEL_KEYWORDS.some((kw) => text.includes(kw)) ||
+    PANNE_CLASS_KEYWORDS.some((kw) => text.includes(kw)) ||
+    MAINTENANCE_LABEL_KEYWORDS.some((kw) => text.includes(kw));
+  return !hasDisruptionKeyword;
+}
+
 /**
  * Classifies a live incident as panne, perturbation, or maintenance from
  * REM's own status class and/or the French label/details. Only one status
@@ -312,6 +339,13 @@ export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | 
 
   for (const incident of scraped) {
     if (activeScrapeByExternalId.has(incident.externalId)) continue;
+
+    // Purely informational advisories (crowding notices, travel guidance)
+    // are not incidents — don't create a doc, don't touch the global status.
+    if (isInformationalAdvisory(incident.label, incident.details)) {
+      skipped++;
+      continue;
+    }
 
     const stationIds = incident.stations
       .map(matchStationId)
