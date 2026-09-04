@@ -131,6 +131,34 @@ describe("parseSMS — administrative message filtering", () => {
   });
 });
 
+// ── Informational advisory filtering ─────────────────────────────────────────
+
+describe("parseSMS — informational advisories are ignored", () => {
+  const advisory =
+    "REM: En raison de la forte affluence observée pendant la rentrée scolaire, " +
+    "la station Édouard-Montpetit connaît un achalandage élevé entre 7h45 et 8h30. " +
+    "Les temps de déplacement à l'intérieur de la station peuvent être plus longs " +
+    "durant cette période. Merci de prévoir vos déplacements en conséquence.";
+
+  it("ignores the back-to-school crowding advisory", () => {
+    expect(parseSMS(advisory).type).toBe("ignore");
+  });
+
+  it("does NOT ignore a real perturbation that mentions heavy ridership", () => {
+    const result = parseSMS(
+      "REM: En raison de la forte affluence, des ralentissements sont à prévoir entre McGill et Canora."
+    );
+    expect(result.type).toBe("perturbation");
+  });
+
+  it("does NOT ignore an interruption that mentions heavy ridership", () => {
+    const result = parseSMS(
+      "REM: En raison de l'achalandage, service interrompu à la station Édouard-Montpetit."
+    );
+    expect(result.type).toBe("panne");
+  });
+});
+
 // ── 'ARRET pour vous desabonner' edge case ───────────────────────────────────
 
 describe("parseSMS — arret in unsubscribe context is not a panne", () => {
