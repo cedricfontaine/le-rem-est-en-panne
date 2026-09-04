@@ -17,6 +17,11 @@ import type {
  * deferred-notifications cron (see `api/cron/deferred-notifications`), keeping
  * it off the cacheable status read path. It's idempotent and silent (no push
  * notifications — a 1 AM "service resumed" alert would be confusing).
+ *
+ * It also closes incidents that announced a "Reprise prévue: HHhMM" once that
+ * time has passed (+ 30 min grace) with no explicit resolution message,
+ * backdating `resolvedAt` to the announced time so planned maintenances don't
+ * stretch until the 1 AM cutoff in the history/stats.
  */
 
 // ── Toronto time helpers ──────────────────────────────────────────────────────
@@ -97,6 +102,95 @@ export function getMostRecentRemClosure(now: Date): Date {
   return candidate;
 }
 
+/**
+ * Converts a Toronto-local wall-clock date/time to the corresponding UTC
+ * `Date`, DST-aware (offset is iterated twice like `getMostRecentRemClosure`).
+ */
+function torontoLocalDateTimeToUtc(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+): Date {
+  let candidate = new Date(
+    Date.UTC(year, month - 1, day, hour + 4, minute),
+  );
+  for (let i = 0; i < 2; i++) {
+    const offsetMin = getTorontoOffsetMinutes(candidate);
+    candidate = new Date(
+      Date.UTC(year, month - 1, day, hour, minute) - offsetMin * 60_000,
+    );
+  }
+  return candidate;
+}
+
+/** Parses a "07h30"-style resumption time into minutes-of-day. */
+function parseResumptionMinutes(value: unknown): number | null {
+  const m = typeof value === "string" ? value.match(/(\d{1,2})h(\d{2})/) : null;
+  if (!m) return null;
+  const hour = parseInt(m[1], 10);
+  const minute = parseInt(m[2], 10);
+  if (hour > 23 || minute > 59) return null;
+  return hour * 60 + minute;
+}
+
+// How long to wait past the announced "Reprise prévue: HHhMM" before giving
+// up on an explicit resolution message and closing the incident anyway.
+// Unplanned incidents (panne, perturbation) get a grace period in case the
+// announced time slides; planned maintenance ends when scheduled, so it gets
+// none.
+const RESUMPTION_GRACE_MS = 30 * 60 * 1000;
+const MAINTENANCE_RESUMPTION_GRACE_MS = 0;
+
+/**
+ * When an incident announced a "Reprise prévue: HHhMM" that has passed (plus
+ * `graceMs`) with no resolution message received, returns the UTC instant of
+ * that announced resumption — the `resolvedAt` to backdate to. Otherwise
+ * returns null (resolution not due yet, or no valid resumptionTime).
+ *
+ * The announced time is taken on the current Toronto-local date; when it lands
+ * before the incident start (e.g. a 22:00 outage announcing resumption at
+ * 05:30) it rolls to the next day.
+ */
+export function announcedResumptionDue(
+  resumptionTime: unknown,
+  incidentTsMs: number,
+  now: Date,
+  graceMs: number = RESUMPTION_GRACE_MS,
+): Date | null {
+  const resumptionMin = parseResumptionMinutes(resumptionTime);
+  if (resumptionMin == null || incidentTsMs <= 0) return null;
+
+  const localParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const localYear = parseInt(localParts.find((p) => p.type === "year")!.value, 10);
+  const localMonth = parseInt(localParts.find((p) => p.type === "month")!.value, 10);
+  const localDay = parseInt(localParts.find((p) => p.type === "day")!.value, 10);
+
+  const hh = Math.floor(resumptionMin / 60);
+  const mi = resumptionMin % 60;
+  let resumptionUtc = torontoLocalDateTimeToUtc(localYear, localMonth, localDay, hh, mi);
+  if (resumptionUtc.getTime() < incidentTsMs) {
+    const nextDay = new Date(Date.UTC(localYear, localMonth - 1, localDay));
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    resumptionUtc = torontoLocalDateTimeToUtc(
+      nextDay.getUTCFullYear(),
+      nextDay.getUTCMonth() + 1,
+      nextDay.getUTCDate(),
+      hh,
+      mi,
+    );
+  }
+
+  if (now.getTime() < resumptionUtc.getTime() + graceMs) return null;
+  return resumptionUtc;
+}
+
 // ── Resolution ────────────────────────────────────────────────────────────────
 
 const AUTO_RESOLVE_DEBOUNCE_MS = 30_000;
@@ -130,28 +224,47 @@ export async function autoResolveStaleIncidents(
   const cutoff = getMostRecentRemClosure(now);
   const cutoffMs = cutoff.getTime();
 
-  const staleDocs = activeDocs.filter((doc) => {
+  const docTimestampMs = (doc: QueryDocumentSnapshot): number => {
     const ts = doc.data().timestamp;
-    const tsMs =
-      typeof ts?.toMillis === "function"
-        ? ts.toMillis()
-        : ts instanceof Date
-          ? ts.getTime()
-          : 0;
-    return tsMs > 0 && tsMs < cutoffMs;
-  });
+    return typeof ts?.toMillis === "function"
+      ? ts.toMillis()
+      : ts instanceof Date
+        ? ts.getTime()
+        : 0;
+  };
 
-  if (staleDocs.length === 0) {
+  // Resolve each doc at the most accurate instant we have: the announced
+  // resumption time when it has passed (+ grace), otherwise the REM cutoff.
+  const docsToResolve: { doc: QueryDocumentSnapshot; resolvedAt: Date; reason: string }[] = [];
+
+  for (const doc of activeDocs) {
+    const tsMs = docTimestampMs(doc);
+    const type = doc.data().type;
+
+    const graceMs =
+      type === "maintenance" ? MAINTENANCE_RESUMPTION_GRACE_MS : RESUMPTION_GRACE_MS;
+    const resumptionUtc = announcedResumptionDue(doc.data().resumptionTime, tsMs, now, graceMs);
+    if (resumptionUtc) {
+      docsToResolve.push({ doc, resolvedAt: resumptionUtc, reason: "announced resumption" });
+      continue;
+    }
+
+    if (tsMs > 0 && tsMs < cutoffMs) {
+      docsToResolve.push({ doc, resolvedAt: cutoff, reason: "REM cutoff" });
+    }
+  }
+
+  if (docsToResolve.length === 0) {
     // Still bump the debounce so we don't retry the filter on every request.
     lastAutoResolveAt = nowMs;
     return resolvedIds;
   }
 
   const batch = db.batch();
-  for (const doc of staleDocs) {
+  for (const { doc, resolvedAt } of docsToResolve) {
     batch.update(doc.ref, {
       isActive: false,
-      resolvedAt: cutoff,
+      resolvedAt,
     });
     resolvedIds.add(doc.id);
   }
@@ -159,8 +272,9 @@ export async function autoResolveStaleIncidents(
   await batch.commit();
   lastAutoResolveAt = nowMs;
 
-  console.log(
-    `[auto-resolve] closed ${staleDocs.length} stale incident(s) at REM cutoff ${cutoff.toISOString()}`,
+  console.warn(
+    `[auto-resolve] closed ${docsToResolve.length} stale incident(s): ` +
+      docsToResolve.map(({ doc, resolvedAt, reason }) => `${doc.id} @ ${resolvedAt.toISOString()} (${reason})`).join(", "),
   );
 
   return resolvedIds;
