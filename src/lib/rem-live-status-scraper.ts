@@ -68,6 +68,8 @@ function extractServicePanel(html: string): string | null {
 
 /** Status-class keywords that indicate a full outage rather than a slowdown. */
 const PANNE_CLASS_KEYWORDS = ["down", "closed", "interrupted", "stopped"];
+/** Status-class keywords that indicate a slowdown rather than a full outage. */
+const PERTURBATION_CLASS_KEYWORDS = ["delayed", "delay"];
 const PANNE_LABEL_KEYWORDS = [
   "panne",
   "interrompu",
@@ -76,6 +78,13 @@ const PANNE_LABEL_KEYWORDS = [
   "arrêt",
   "arret",
   "hors service",
+];
+const PERTURBATION_LABEL_KEYWORDS = [
+  "ralentissement",
+  "retard",
+  "délai",
+  "delai",
+  "attente",
 ];
 
 // "Travaux planifiés" = planned/scheduled works, not an unexpected outage.
@@ -117,17 +126,18 @@ export function isInformationalAdvisory(label: string, details: string): boolean
 
 /**
  * Classifies a live incident as panne, perturbation, or maintenance from
- * REM's own status class and/or the French label/details. Only one status
- * class ("service_delayed") has been observed in production so far — this
- * defaults to "perturbation" (the same safe default used in sms-parser.ts)
- * for anything not clearly a full outage or planned maintenance, and may
- * need widening once a real panne-class entry is seen.
+ * REM's own status class and/or the French label/details. Returns null when
+ * nothing matches: like sms-parser.ts, an alert with no disruption keyword
+ * is informational (parking notices, event guidance...) and must not be
+ * stored as an incident. Only the "service_delayed" status class has been
+ * observed in production so far — the class lists may need widening once
+ * other entries are seen.
  */
 export function classifyLiveIncidentType(
   statusClass: string,
   label: string,
   details: string = ""
-): IncidentType {
+): IncidentType | null {
   const cls = statusClass.toLowerCase();
   const lbl = label.toLowerCase();
   const dtl = details.toLowerCase();
@@ -136,7 +146,16 @@ export function classifyLiveIncidentType(
     return "maintenance";
   }
   if (PANNE_LABEL_KEYWORDS.some((kw) => lbl.includes(kw))) return "panne";
-  return "perturbation";
+  // The free-text label is unreliable on its own (REM labels informational
+  // notices "Perturbation" too), so perturbation needs REM's structured
+  // status class or slowdown wording in the label/details.
+  if (
+    PERTURBATION_CLASS_KEYWORDS.some((kw) => cls.includes(kw)) ||
+    PERTURBATION_LABEL_KEYWORDS.some((kw) => lbl.includes(kw) || dtl.includes(kw))
+  ) {
+    return "perturbation";
+  }
+  return null;
 }
 
 /** Normalize for accent/dash-insensitive station name matching. */
@@ -365,6 +384,14 @@ export async function syncRemLiveIncidents(db: Firestore): Promise<SyncResult | 
     }
 
     const type = classifyLiveIncidentType(incident.statusClass, incident.label, incident.details);
+
+    // No disruption keyword anywhere (informational notice with an unknown
+    // status class/label): not an incident — don't create a doc.
+    if (type === null) {
+      skipped++;
+      continue;
+    }
+
     const affectedSections = sectionsForStations(stationIds);
 
     // Chain: same externalId = same site-side incident → reuse its chain,

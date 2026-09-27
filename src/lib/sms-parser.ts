@@ -191,7 +191,7 @@ export function parseSMS(message: string): ParsedSMS {
     normalizeForMatch(message).includes(normalizeForMatch(phrase))
   );
 
-  let type: IncidentType = "perturbation";
+  let type: IncidentType | null = null;
 
   if (
     !isNotReprise &&
@@ -219,9 +219,24 @@ export function parseSMS(message: string): ParsedSMS {
     if (!arretInUnsubscribe || otherPanneMatch) {
       type = "panne";
     }
-    // else: only "arret" matched and it's in unsubscribe text → keep perturbation
+    // else: only "arret" matched and it's in unsubscribe text → no real
+    // keyword matched, so the message is ignored below
   } else if (PERTURBATION_KEYWORDS.some((kw) => lowerMessage.includes(kw))) {
     type = "perturbation";
+  }
+
+  // A REM alert that matches no classification keyword is informational
+  // (parking notices, event guidance...), not a disruption — ignore it
+  // instead of storing a bogus perturbation.
+  if (type === null) {
+    return {
+      type: "ignore",
+      description: message.trim(),
+      affectedStations: [],
+      affectedSections: [],
+      resumptionTime: null,
+      futureStartTime: null,
+    };
   }
 
   // Check if whole network is affected

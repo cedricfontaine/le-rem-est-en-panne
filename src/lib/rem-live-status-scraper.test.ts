@@ -42,8 +42,26 @@ describe("isInformationalAdvisory", () => {
 // ── Incident type classification ─────────────────────────────────────────────
 
 describe("classifyLiveIncidentType", () => {
-  it("defaults to perturbation for unknown classes/labels", () => {
+  it("classifies a delayed service class as perturbation", () => {
     expect(classifyLiveIncidentType("service_delayed", "Perturbation")).toBe("perturbation");
+  });
+
+  it("detects perturbation from slowdown wording in the details", () => {
+    expect(classifyLiveIncidentType("", "Info", "Ralentissement près de Canora.")).toBe(
+      "perturbation"
+    );
+  });
+
+  it("returns null for unknown classes/labels (informational notice)", () => {
+    expect(classifyLiveIncidentType("service_info", "Info")).toBeNull();
+  });
+
+  it("returns null for a parking notice with no disruption keyword", () => {
+    const details =
+      "Vous stationnez habituellement votre véhicule à Brossard pour prendre le REM? " +
+      "Sachez que le stationnement Chevrier est également accessible gratuitement lundi et mardi " +
+      "afin de simplifier les trajets entre la Rive-Sud et Montréal pendant la tenue de l'UCI.";
+    expect(classifyLiveIncidentType("service_info", "Info", details)).toBeNull();
   });
 
   it("detects panne from status class", () => {

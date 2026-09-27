@@ -54,9 +54,19 @@ describe("parseSMS — type detection", () => {
     expect(result.type).toBe("deviation");
   });
 
-  it("defaults to perturbation when no specific keyword matches", () => {
+  it("ignores a REM alert when no classification keyword matches", () => {
     const result = parseSMS("REM: Incident en cours sur le réseau.");
-    expect(result.type).toBe("perturbation");
+    expect(result.type).toBe("ignore");
+  });
+
+  it("ignores an informational parking notice with no disruption keyword", () => {
+    const result = parseSMS(
+      "REM: Vous stationnez habituellement votre véhicule à Brossard pour prendre le REM? " +
+        "Sachez que le stationnement Chevrier est également accessible gratuitement lundi et mardi " +
+        "afin de simplifier les trajets entre la Rive-Sud et Montréal pendant la tenue de l'UCI. " +
+        "Des navettes gratuites y font le lien avec la station du Quartier aux heures de pointe."
+    );
+    expect(result.type).toBe("ignore");
   });
 });
 
@@ -241,12 +251,11 @@ describe("parseSMS — travaux planifiés is maintenance, not panne/perturbation
 // ── English-locale fixture ────────────────────────────────────────────────────
 
 describe("parseSMS — English-language messages", () => {
-  it("detects perturbation from English delay notice", () => {
+  it("ignores an English delay notice with no French keyword", () => {
     const result = parseSMS("REM: Delays are expected on the A1 line due to an incident.");
-    // 'delays' → matches PERTURBATION_KEYWORDS 'retard'? No, but the message starts with REM:
-    // Actually 'delays' doesn't match any keyword; the SMS might just return perturbation by default
-    // The important thing is it doesn't return 'ignore'
-    expect(result.type).not.toBe("ignore");
+    // 'delays' matches no French keyword; with no classification keyword the
+    // message is informational and ignored rather than stored as perturbation.
+    expect(result.type).toBe("ignore");
   });
 });
 
