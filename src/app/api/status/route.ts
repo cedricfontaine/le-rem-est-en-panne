@@ -3,7 +3,7 @@ import { createHash } from "crypto";
 import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { getClientIP } from "@/lib/request";
-import { createRateLimiter } from "@/lib/rate-limit";
+import { createRateLimiter, createConcurrencyLimiter, createIpBlocklist } from "@/lib/rate-limit";
 import { withTimeout, UpstreamTimeoutError } from "@/lib/with-timeout";
 import { computeSectionSeverity } from "@/lib/section-severity";
 import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
@@ -20,6 +20,14 @@ export const dynamic = "force-dynamic";
 
 const isRateLimitedByIP = createRateLimiter(60 * 1000, 120);
 const isRateLimitedByKey = createRateLimiter(60 * 1000, 200);
+// Sustained-traffic quotas: the minute windows above are burst limits; these
+// cap the average so a poller can't hold 120/min (or 200/min) indefinitely.
+const isHourLimitedByIP = createRateLimiter(60 * 60 * 1000, 600);
+const isHourLimitedByKey = createRateLimiter(60 * 60 * 1000, 1200);
+// Stalled requests pin their instance for the platform timeout, so bound how
+// many simultaneous requests one caller may hold open on this instance.
+const statusConcurrency = createConcurrencyLimiter(5);
+const isBlockedIp = createIpBlocklist(process.env.BLOCKED_IPS);
 
 function hashIdentifier(value: string): string {
   return createHash("sha256").update(value).digest("hex").substring(0, 16);
@@ -34,20 +42,42 @@ function getStatusAPIKey(request: NextRequest): string | null {
 }
 
 export async function GET(request: NextRequest) {
+  const clientIp = getClientIP(request);
+  if (isBlockedIp(clientIp)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const apiKey = getStatusAPIKey(request);
+  const expectedKey = process.env.STATUS_API_KEY?.trim() || null;
+  const hasValidKey = !!expectedKey && !!apiKey && apiKey === expectedKey;
+
+  const identifier = hasValidKey ? hashIdentifier(apiKey) : hashIdentifier(clientIp);
+  const limited = hasValidKey
+    ? isRateLimitedByKey(identifier) || isHourLimitedByKey(identifier)
+    : isRateLimitedByIP(identifier) || isHourLimitedByIP(identifier);
+  if (limited) {
+    return NextResponse.json(
+      { error: "Too many requests" },
+      { status: 429 }
+    );
+  }
+
+  if (!statusConcurrency.tryAcquire(identifier)) {
+    return NextResponse.json(
+      { error: "Too many concurrent requests" },
+      { status: 429, headers: { "Retry-After": "5" } }
+    );
+  }
+
   try {
-    const apiKey = getStatusAPIKey(request);
-    const expectedKey = process.env.STATUS_API_KEY?.trim() || null;
-    const hasValidKey = !!expectedKey && !!apiKey && apiKey === expectedKey;
+    return await handleStatusGet(request);
+  } finally {
+    statusConcurrency.release(identifier);
+  }
+}
 
-    const identifier = hasValidKey ? hashIdentifier(apiKey) : hashIdentifier(getClientIP(request));
-    const limited = hasValidKey ? isRateLimitedByKey(identifier) : isRateLimitedByIP(identifier);
-    if (limited) {
-      return NextResponse.json(
-        { error: "Too many requests" },
-        { status: 429 }
-      );
-    }
-
+async function handleStatusGet(request: NextRequest): Promise<NextResponse> {
+  try {
     const db = getDb();
     const now = new Date();
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
