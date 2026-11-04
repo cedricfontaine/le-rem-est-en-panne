@@ -3,6 +3,7 @@ import { sendDeferredNotifications } from "@/lib/push-notifications";
 import { getDb, COLLECTIONS } from "@/lib/firebase-admin";
 import { autoResolveStaleIncidents } from "@/lib/auto-resolve-closed-day";
 import { updateGlobalStatus } from "@/lib/global-status";
+import { withTimeout } from "@/lib/with-timeout";
 
 export const dynamic = "force-dynamic";
 
@@ -49,8 +50,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { sent, skipped } = await sendDeferredNotifications();
-    const resolved = await runAutoResolve();
+    const { sent, skipped } = await withTimeout(
+      sendDeferredNotifications(),
+      25_000,
+      "sendDeferredNotifications"
+    );
+    const resolved = await withTimeout(runAutoResolve(), 25_000, "runAutoResolve");
 
     return NextResponse.json({
       sent,

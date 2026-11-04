@@ -9,6 +9,7 @@ import { maybeSendNotifications } from "@/lib/push-notifications";
 import { incrementReportsByHour } from "@/lib/reports-by-hour";
 import { maybeRunDailyRemScrape } from "@/lib/rem-status-scraper";
 import { syncRemLiveIncidents } from "@/lib/rem-live-status-scraper";
+import { withTimeout } from "@/lib/with-timeout";
 import type { ReportType } from "@/lib/types";
 import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
 
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
     // Piggyback the once-per-day REM status scrape onto this frequent cron.
     // Wrapped so a scrape failure never affects RSS ingestion.
     try {
-      const scrape = await maybeRunDailyRemScrape(getDb());
+      const scrape = await withTimeout(maybeRunDailyRemScrape(getDb()), 20_000, "daily REM scrape");
       if (scrape.ran) {
         console.log(
           `[Agora RSS] Daily REM scrape ran: ${scrape.added} added, ${scrape.skipped} skipped`
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest) {
     // (every 5 min), not throttled to once/day. Own try/catch so a failure
     // never blocks RSS ingestion.
     try {
-      const liveSync = await syncRemLiveIncidents(getDb());
+      const liveSync = await withTimeout(syncRemLiveIncidents(getDb()), 20_000, "REM live incident sync");
       // Logged every cycle (even 0/0/0) so a healthy-but-idle scraper is
       // distinguishable in Cloud Run logs from one that silently stopped running.
       console.warn(
@@ -91,7 +92,7 @@ export async function GET(request: NextRequest) {
     const parser = new Parser();
     let feed;
     try {
-      feed = await parser.parseURL(AGORA_RSS_URL);
+      feed = await withTimeout(parser.parseURL(AGORA_RSS_URL), 10_000, "Agora RSS fetch");
     } catch (error) {
       console.error("[Agora RSS] Failed to fetch/parse RSS:", error);
       return NextResponse.json(
@@ -195,8 +196,12 @@ export async function GET(request: NextRequest) {
     }
 
     // Classify all survivors in parallel — collapses N×latency to ~1 round-trip
-    const classifications = await Promise.allSettled(
-      survivors.map(({ text }) => parseFacebookPostWithGemini(text, apiKey))
+    const classifications = await withTimeout(
+      Promise.allSettled(
+        survivors.map(({ text }) => parseFacebookPostWithGemini(text, apiKey))
+      ),
+      15_000,
+      "Gemini classifications"
     );
 
     // Store accepted results

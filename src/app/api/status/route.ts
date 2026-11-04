@@ -4,6 +4,7 @@ import { FieldPath } from "firebase-admin/firestore";
 import { getDb, COLLECTIONS, STATUS_DOC_ID } from "@/lib/firebase-admin";
 import { getClientIP } from "@/lib/request";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { withTimeout, UpstreamTimeoutError } from "@/lib/with-timeout";
 import { computeSectionSeverity } from "@/lib/section-severity";
 import { USER_REPORTS_MANY_THRESHOLD } from "@/lib/constants";
 import type {
@@ -52,7 +53,8 @@ export async function GET(request: NextRequest) {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-    // Fire all independent Firestore reads in parallel
+    // Fire all independent Firestore reads in parallel, bounded so a stalled
+    // Firestore connection can't pin the instance until the platform timeout.
     const [
       statusDoc,
       activeIncidentsSnap,
@@ -60,7 +62,8 @@ export async function GET(request: NextRequest) {
       reportsSnap,
       reportsByHourSnap,
       historySnap,
-    ] = await Promise.all([
+    ] = await withTimeout(
+      Promise.all([
       db.collection(COLLECTIONS.STATUS).doc(STATUS_DOC_ID).get(),
       db
         .collection(COLLECTIONS.INCIDENTS)
@@ -81,7 +84,10 @@ export async function GET(request: NextRequest) {
         .orderBy("timestamp", "desc")
         .limit(80)
         .get(),
-    ]);
+      ]),
+      10_000,
+      "status Firestore reads"
+    );
 
     let status: CurrentStatus;
 
@@ -376,6 +382,12 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Status API error:", error);
+    if (error instanceof UpstreamTimeoutError) {
+      return NextResponse.json(
+        { error: "Service temporarily unavailable" },
+        { status: 503, headers: { "Retry-After": "5" } }
+      );
+    }
     return NextResponse.json(
       { error: "Failed to fetch status" },
       { status: 500 }
